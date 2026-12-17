@@ -8,6 +8,8 @@ Keep this file short and current. Your coding agent reads it before every change
 - **One-line pitch:** Anyone who picks up rocks sends a photo and gets a score out of 10. Great rocks earn a medal and a shot at the global top 100.
 - **Working public URL:** Agentverse profile is live: https://agentverse.ai/agents/details/agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u/profile (ASI:One link not verified yet)
 - **Team (1 to 2 builders):** @pelin + @adam-2
+  - **@adam-2:** website and Rating API, built in Shelled (`website/`)
+  - **@pelin:** Fetch.ai agent on Agentverse / ASI:One (`fetch-agent/`) and the medal images (`shared/medals/`)
 - **Main Challenge:** Get your agent hired (`fetch-hired`)
 - **Optional Power-Up (0 to 2, 1 recommended):** Build with Shelled (`shelled-sweat`)
 
