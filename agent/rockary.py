@@ -23,7 +23,7 @@ IMAGE_DOWNLOAD_SECONDS = 5
 
 INTRO = (
     "I'm Rockary. Send me a photo of a rock and I'll rate its shape, color, size "
-    "and pattern out of 10 and give it a medal.\n"
+    "and pattern out of 10. Great rocks earn a medal.\n"
     "Tip: put a coin next to it so I can judge the size."
 )
 TIMEOUT_TEXT = "Rockary: The rock judge took too long. Please send the photo again."
