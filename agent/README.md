@@ -1,10 +1,10 @@
 # Rockary
 
-Rate your rock out of 10. Get a medal and a spot on the global top 100.
+Rate your rock out of 10. Great rocks earn a medal and a shot at the global top 100.
 
 ## What it does
 
-Send Rockary a photo of a rock and get a score out of 10, a medal, and a picture of your rock wearing it. The best 100 rocks join a global leaderboard with a 3-letter name and a short comment.
+Send Rockary a photo of a rock and get a score out of 10. Rocks that score well earn a medal and a picture of your rock wearing it. The best 100 rocks join a global leaderboard with a 3-letter name and a short comment.
 
 ## How to use it
 
