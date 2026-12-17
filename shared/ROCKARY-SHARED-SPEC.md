@@ -1,0 +1,301 @@
+# Rockary: shared spec
+
+Give this file to BOTH Shelled (website) and Claude Code (agent).
+It defines the rating rules and the API that both sides use.
+
+---
+
+## 1. What Rockary is
+
+People upload a photo of a rock. An AI rates the rock out of 10 on four factors, gives it a medal, and makes a downloadable image of the rock "wearing" its medal. Top rocks go on a global leaderboard of 100 entries. Players add a 3-letter name (arcade style) and a short caveman-style comment about where they found the rock. There are no user accounts.
+
+Rockary has two front doors:
+
+- **Website**, built with Shelled.
+- **ASI:One agent**, built with Claude Code on Fetch.ai / Agentverse.
+
+**One rater.** All rating, image making, validation and leaderboard logic lives in ONE backend: the Rating API (section 6). The website and the agent both call it. The agent holds no rating logic of its own. This guarantees the same rock gets the same score from both.
+
+---
+
+## 2. The AI model
+
+- Provider: ASI:One API (Fetch.ai), OpenAI-compatible.
+- Base URL: `https://api.asi1.ai/v1`
+- Endpoint: `POST /chat/completions`
+- Model: `asi1-mini` (fast). Only switch to `asi1` if quality is poor AND it still answers within the time limit.
+- Images must be sent inline as a `data:` URI (base64). ASI:One does not fetch image links.
+- `temperature: 0`, ask for JSON output.
+- Timeout: 10 seconds. On timeout, return error code `timeout` (section 6).
+- The API key (`ASI_ONE_API_KEY`) is a server secret. It never goes to the browser or the agent.
+
+---
+
+## 3. Rating prompt
+
+Send this as the system message. Send the photo as the user message with the text "Judge this rock."
+
+```
+You are the judge for Rockary, a rock rating game.
+Look at the photo and return ONLY a JSON object with these keys:
+
+{
+  "reject_code": null | "not_rock" | "unsafe" | "face_visible" | "too_blurry" | "too_dark" | "many_rocks",
+  "shape": number,        // 0-10, one decimal. 10 = very round and smooth, like a river pebble. Lumpy or jagged = low.
+  "color": number,        // 0-10, one decimal. Plain grey or brown = 3-4. Several colors, rich or unusual colors = high.
+  "pattern": number,      // 0-10, one decimal. No marks = 2-3. Bands, veins, speckles, crystals, fossils, rings = high.
+  "size_cm": number | null, // best guess of the rock's longest side in cm, using hands, coins, shoes, grass, tiles etc. for scale. null if there is no clue.
+  "rock_box": { "x": number, "y": number, "w": number, "h": number } | null,
+                          // the rock's position in the photo as fractions of the image (0-1), x,y = top-left corner
+  "comment_hint": string  // max 5 words, max 50 characters, caveman style, about WHERE the rock was found,
+                          // guessed from the background. Example: "Rock from beach. Me find."
+}
+
+Reject rules (set reject_code, other fields may be 0 or null):
+- not_rock: the main subject is not a natural rock, stone, pebble or mineral. Jewelry, cut gems in settings, toys, food, rock-shaped objects, buildings and drawings are not rocks.
+- unsafe: nudity, gore, hate symbols, rude gestures, or rude or hateful text.
+- face_visible: a human face is clearly visible.
+- too_blurry: the rock can't be judged because the photo is blurry.
+- too_dark: the rock can't be judged because the photo is too dark.
+- many_rocks: there is no single main rock.
+
+Judge only the main rock. Ignore the background when scoring.
+Be consistent: the same photo must always get the same scores.
+```
+
+If the model returns invalid JSON or a `reject_code` not on the list, treat it as rejected with code `other`.
+
+---
+
+## 4. Scoring (done in code, not by the AI)
+
+Round every value to one decimal.
+
+**Shape, color, pattern:** taken from the AI, clamped to 0–10.
+
+**Size:** the AI gives `size_cm`, and code turns it into a score.
+
+| size_cm | Size score |
+|---|---|
+| null (unknown) | 6.0 |
+| under 4 | rises in a line from 2.0 at 1 cm to 10 at 4 cm. Under 1 cm keeps falling, never below 0 |
+| 4 to 10 | 10.0 |
+| over 10 | falls in a line from 10 at 10 cm to 2.0 at 40 cm, never below 0 |
+
+Formulas: under 4 → `2 + (cm - 1) * 8/3`; over 10 → `10 - (cm - 10) * 8/30`; clamp to 0–10.
+
+**Overall:** the average of the four scores (25% each), rounded to one decimal.
+
+**Medal** (uses the rounded overall):
+
+| Overall | Medal value |
+|---|---|
+| 9.6 – 10.0 | `diamond` |
+| 8.0 – 9.5 | `gold` |
+| 6.5 – 7.9 | `silver` |
+| 5.0 – 6.4 | `bronze` |
+| below 5.0 | `bad_rock` |
+
+---
+
+## 5. Rejection messages (hardcoded)
+
+The user always sees one of these exact texts. The AI never writes the message.
+
+| reject_code | Text shown |
+|---|---|
+| `not_rock` | Not a rock. |
+| `unsafe` | Unsafe image. |
+| `face_visible` | Face visible. |
+| `too_blurry` | Too blurry. |
+| `too_dark` | Too dark. |
+| `many_rocks` | One rock at a time. |
+| anything else (`other`) | Photo not accepted. |
+
+The real code is saved privately for the admin's rejection log.
+
+---
+
+## 6. Rating API
+
+All endpoints are JSON. Base path: `/api`.
+
+### Auth headers
+
+- `X-Agent-Key: <AGENT_KEY>`: sent only by the Fetch.ai agent. It marks the request as `source = "asi1"`, and the agent gets its own rate limit instead of the per-IP limit.
+- `X-Admin-Key: <ADMIN_KEY>`: required on all `/api/admin/*` endpoints.
+- Both keys are long random strings kept in server secrets.
+
+### POST /api/rate
+
+Request:
+```json
+{ "image_base64": "<base64, no data: prefix>", "mime_type": "image/jpeg" }
+```
+- Accept `image/jpeg`, `image/png`, `image/webp`. Max 8 MB decoded.
+- The server shrinks the image to a longest side of 1600 px before sending it to the AI.
+
+Response when accepted:
+```json
+{
+  "status": "ok",
+  "rating_id": "uuid",
+  "overall": 8.7,
+  "medal": "gold",
+  "scores": { "shape": 9.1, "color": 8.0, "size": 10.0, "pattern": 7.6 },
+  "size_cm": 6.5,
+  "card_url": "https://.../cards/<rating_id>.png",
+  "comment_hint": "Rock from beach. Me find.",
+  "qualifies": true,
+  "claim_token": "random string or null",
+  "claim_expires_at": "ISO time or null"
+}
+```
+
+Response when rejected:
+```json
+{ "status": "rejected", "reject_code": "not_rock", "message": "Not a rock." }
+```
+
+Errors:
+```json
+{ "status": "error", "error_code": "timeout" | "rate_limited" | "bad_image" | "server", "message": "..." }
+```
+| error_code | message |
+|---|---|
+| `timeout` | The rock judge took too long. Please try again. |
+| `rate_limited` | Too many rocks for now. Try again later. |
+| `bad_image` | Use a JPG, PNG or WebP photo under 8 MB. |
+| `server` | Something went wrong. Please try again. |
+
+Behaviour:
+1. Compute the SHA-256 hash of the original image bytes. If that hash was rated before, return the stored result without calling the AI again (same photo = same score). If it was not claimed yet and still qualifies, issue a fresh claim token.
+2. Call the AI (sections 2–3). If rejected, log `{time, reject_code, source}` and return the rejection.
+3. Score it (section 4).
+4. Make the card image (section 8) and store it at a public URL.
+5. Decide `qualifies` (section 7). If true, create a claim token.
+6. Save the rating row and return the response.
+7. Target: the whole request finishes in under 12 seconds.
+
+### POST /api/claim
+
+Request:
+```json
+{ "rating_id": "uuid", "claim_token": "...", "initials": "ROK", "comment": "Rock from beach. Me find." }
+```
+
+Success:
+```json
+{ "status": "ok", "entry_id": "uuid", "rank": 12, "leaderboard_url": "https://<site>/leaderboard#<entry_id>" }
+```
+
+Failure:
+```json
+{ "status": "invalid", "field": "initials" | "comment" | "token", "message": "..." }
+```
+| Case | field | message |
+|---|---|---|
+| Not exactly 3 letters A–Z | initials | Use exactly 3 letters. |
+| On the blocklist | initials | Not a valid name. |
+| Empty comment | comment | Say where you found it. |
+| Over 5 words or 50 characters | comment | 5 words and 50 characters max. |
+| Contains a link, @, or characters other than letters, numbers, spaces and . , ! ? ' - | comment | Letters and numbers only. |
+| Rude comment (AI text check) | comment | Pick different words. |
+| Token wrong, used, or expired | token | Too late to join the board. Rate your rock again. |
+| No longer in the top 100 (others passed it) | token | The board moved. Your rock just missed it. |
+
+Initials are uppercased before checking. Re-check that the rock still qualifies at claim time.
+
+### GET /api/leaderboard
+
+Returns visible entries only, best first:
+```json
+{ "entries": [ { "entry_id": "uuid", "rank": 1, "initials": "ROK", "overall": 9.7, "medal": "diamond",
+                 "comment": "Big river. Me happy.", "card_url": "https://...", "created_at": "ISO time" } ] }
+```
+
+### Admin endpoints (need X-Admin-Key)
+
+| Method | Path | Does |
+|---|---|---|
+| GET | /api/admin/entries | All entries, including hidden ones, with `hidden` and `source` |
+| POST | /api/admin/entries/:id/hide | Body `{ "hidden": true/false }`. Hide or unhide |
+| DELETE | /api/admin/entries/:id | Permanently deletes the entry, its rating row and its images |
+| GET | /api/admin/export.csv | CSV of all entries: entry_id, rank, initials, overall, medal, shape, color, size, pattern, comment, source, hidden, created_at, card_url |
+| GET | /api/admin/rejections | Last 200 rejections: time, reject_code, source (no images kept) |
+
+---
+
+## 7. Leaderboard rules
+
+- The board shows the best 100 entries that are not hidden. Order: overall, highest first. On a tie, the older entry ranks higher.
+- A rating qualifies when its medal is NOT `bad_rock` AND (there are fewer than 100 visible entries, OR its overall is higher than the 100th visible entry's overall).
+- Claim tokens are random, single-use and last 30 minutes. Only the SHA-256 hash of the token is stored.
+- The score always comes from the stored rating. The browser and the agent never send a score.
+- One image hash can only be on the board once.
+- Hidden entries do not count toward the 100. Unhiding puts them back in ranked order.
+
+---
+
+## 8. The card image (rock wearing its medal)
+
+Output: PNG, 1080 × 1080. **No text on the image.**
+
+1. Crop the photo to a square centered on the center of `rock_box`. If the rock is bigger than the square, use the largest square that fits. If `rock_box` is null, crop around the image center.
+2. Convert `rock_box` into the cropped image's coordinates.
+3. Pick the medal graphic for the medal value (section 9).
+4. Place it so the rock "wears" it:
+   - Scale the graphic's width to `1.1 × rock_box.w`.
+   - Center it horizontally on the rock.
+   - Put the graphic's top edge at `rock_box.y + 0.05 × rock_box.h`, so the V-shaped ribbon drapes over the top of the rock and the medal hangs on its front.
+   - These numbers are starting values. Tune them on test photos.
+5. Fallback: if `rock_box` is null or smaller than 15% of the image width, scale the graphic to 45% of the image width and center it in the lower middle of the image.
+6. Store it at a public URL. The same image is used by the website and the agent.
+
+Backup method (setting `MEDAL_MODE=eyeart`): instead of steps 3–5, ask Eye.Art to edit the photo so the rock wears the medal. Only use this if it finishes inside the time limit.
+
+---
+
+## 9. Medal graphics (made once with Eye.Art)
+
+Five transparent PNGs, 1024 × 1024, same style:
+`medal-diamond.png`, `medal-gold.png`, `medal-silver.png`, `medal-bronze.png`, `medal-bad-rock.png`.
+
+Layout rule for all five: a ribbon forms a V shape. Its two ends touch the top-left and top-right corners of the image, and it meets at the bottom center, where a round medal hangs. No text or numbers on the medal. Transparent background.
+
+Prompt to start from:
+> A front-view award medal hanging from a ribbon shaped like a V, like a medal worn around the neck. The two ribbon ends reach the top-left and top-right corners of the image. The ribbon meets at the bottom center, where a round [GOLD] medal hangs. Clean, simple, flat-shaded style. No text, no numbers. Transparent background. 1024×1024.
+
+Variants:
+- diamond: a pale blue, sparkly crystal medal
+- gold, silver, bronze: classic metal colors
+- bad rock: a dull grey, slightly cracked stone medal on a faded ribbon
+
+---
+
+## 10. Data
+
+**ratings**: id, image_hash (unique), source (web/asi1), shape, color, size, pattern, size_cm, overall, medal, rock_box (json), comment_hint, card_path, claim_token_hash, claim_expires_at, claimed (bool), created_at
+
+**leaderboard_entries**: id, rating_id (unique), initials, comment, overall, medal, hidden (bool, default false), created_at
+
+**rejections**: id, reject_code, source, created_at
+
+**Storage:** `cards/` (public). Originals are not stored long term. Use the original only while rating, or keep it 7 days at most.
+
+**Cleanup:** delete cards and ratings for rocks that never joined the board after 7 days.
+
+---
+
+## 11. Names blocklist
+
+- `blocked-initials.json`: a list of 3-letter combinations (A–Z) that are rude, sexual, hateful or slurs in English, Spanish, French, German, Russian (Latin letters), Turkish, Portuguese and Italian, plus offensive acronyms.
+- How it's made: run the AI once over all 17,576 combinations, then review the flagged list by hand. The list does not change at runtime.
+- Blocked names get the message "Not a valid name."
+
+---
+
+## 12. Limits
+
+- Website: 10 ratings per hour per IP. 5 claims per hour per IP.
+- Agent: 10 ratings per hour per ASI:One sender (enforced by the agent), plus a global agent cap of 300 per hour on the server.

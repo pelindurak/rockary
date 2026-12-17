@@ -1,0 +1,173 @@
+# Rockary website: spec for Shelled
+
+Paste this into Shelled together with ROCKARY-SHARED-SPEC.md.
+The shared spec defines the rating rules, the Rating API, the data and the card image. This file defines the website and its backend.
+
+---
+
+## 1. What to build
+
+A multi-view web app for Rockary, a rock rating game. It has:
+1. Public website: upload a rock photo, see its score and medal, download the medal image, join the leaderboard, browse the leaderboard.
+2. The Rating API backend from the shared spec (section 6). This is the only place rating happens. A separate Fetch.ai agent will also call it.
+3. An admin page.
+
+There are no user accounts or logins. Only the admin page needs a key.
+
+Stack: TypeScript + React front end. The backend needs:
+- server routes
+- a database
+- public file storage for card images
+- server-side secrets: `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`
+- an image library for cropping and compositing (for example sharp on Node)
+
+**If Shelled can't provide a backend:** build the front end in Shelled, and put the backend on Supabase (Postgres, Storage, Edge Functions). Use a Deno-compatible image library such as ImageScript there. The front end only talks to the endpoints in the shared spec, so the backend can live anywhere.
+
+---
+
+## 2. Design
+
+- Sans-serif font throughout (for example Inter).
+- Plain, short, readable copy. No jokes in the interface text, no AI-sounding phrases. The fun comes from the rock photos and players' caveman comments.
+- Show scores as numbers. **Never use filled bars or progress-bar visuals for scores.**
+- Mobile first: most people will take a photo on their phone outside.
+- Medal colors: diamond pale blue, gold, silver, bronze, bad rock grey.
+- The rock card image is the hero of the result screen.
+
+---
+
+## Visitor tracking (Merry Shipmas)
+
+Add this tag to the `<head>` of every public page (not `/admin`):
+
+```html
+<script defer src="https://app.merryshipmas.com/u.js" data-project="rockary"></script>
+```
+
+- It needs no secret key.
+- It only counts visits when the site's address matches the live URL saved for Rockary on app.merryshipmas.com. It is rejected on localhost and preview links, so test on the published site in an incognito window.
+
+---
+
+## 3. Screens and states
+
+### 3.1 Home `/`
+- Title: "Rockary"
+- One line: "Rate your rock. Get a medal. Make the top 100."
+- Main button: "Upload a rock photo". On mobile it offers the camera or the photo library (`<input type="file" accept="image/*" capture="environment">` plus a library option).
+- Small tip under the button: "Tip: put a coin next to your rock so we can judge its size."
+- Link: "See the leaderboard"
+- Preview of the top 3 entries (card thumbnail, initials, score).
+- Footer: "Also on ASI:One" with a link to the agent (`ASI_AGENT_URL`, set later), and a short "How scoring works" link that opens section 3.8.
+
+### 3.2 Before upload (client side)
+- Convert any image (including iPhone HEIC if the browser can decode it) to JPEG with a canvas.
+- Shrink it to a longest side of 1600 px, at 85% quality.
+- If it's still over 8 MB or can't be read, show: "Use a JPG, PNG or WebP photo under 8 MB."
+
+### 3.3 Judging
+- Show the user's photo, dimmed, with a spinner and "Judging your rock…"
+- Call `POST /api/rate`.
+- If there's no answer after 15 seconds, show the `timeout` error state.
+
+### 3.4 Rejected
+- Show the `message` from the API exactly as sent, large: for example "Not a rock."
+- Button: "Try another photo"
+
+### 3.5 Result
+- Card image (the rock wearing its medal), large.
+- Overall score big: "8.7 / 10"
+- Medal name: "Gold medal" / "Silver medal" / "Bronze medal" / "Diamond medal"
+- The four scores as plain numbers in a row: Shape 9.1 · Color 8.0 · Size 10 · Pattern 7.6
+- Button: "Download image". It downloads the card PNG as `rockary-<score>.png`.
+- Button: "Rate another rock"
+- If `qualifies` is true, show the join panel (3.6) right below, open by default.
+
+**Bad rock** (`medal` = `bad_rock`):
+- Show the card (with the bad rock medal), the score, and the four scores.
+- Instead of a medal name, show a big button: **"Bad rock"**. It takes the user back to upload. Small text under it: "Try another rock."
+- Bad rocks never get the join panel.
+
+### 3.6 Join the leaderboard (only when `qualifies` is true)
+- Heading: "Your rock made the top 100!"
+- **Name picker, arcade style:** three letter slots. Each slot has up and down arrows that cycle A–Z and wrap around. Users can also type letters on a keyboard; focus moves to the next slot. Default: "AAA".
+- **Where did you find it?** A text box. Placeholder (grey hint text) = `comment_hint` from the API, for example "Rock from beach. Me find." Under the box: "5 words, 50 characters. Caveman talk welcome." Show a live count of words and characters.
+- If the box is empty on submit, use the hint text as the comment.
+- Button: "Add to leaderboard". It calls `POST /api/claim`.
+- Show errors next to the field from the API's `field`, using its `message` exactly. For example, under the name: "Not a valid name."
+- On success, go to the leaderboard and highlight the new entry.
+- Link: "Skip". It closes the panel.
+- Show a quiet countdown: "You have 30 minutes to add your rock."
+
+### 3.7 Leaderboard `/leaderboard`
+- A list of up to 100 rows. Each row: rank, card thumbnail, initials (large, monospace-like letters are fine here), score, medal name, comment.
+- Tapping a row opens the card full size with a Download button.
+- The entry from `#<entry_id>` in the URL scrolls into view and is highlighted.
+- Empty state: "No rocks yet. Be the first."
+- Data from `GET /api/leaderboard`. Refresh when the page opens.
+
+### 3.8 How scoring works (small modal or section)
+Plain text:
+- Shape: rounder and smoother scores higher.
+- Color: more interesting colors score higher.
+- Size: palm-sized rocks (4–10 cm) score best. Too small or too big loses points.
+- Pattern: bands, veins, speckles and crystals score higher.
+- Your score is the average of the four.
+- Medals: Diamond 9.6+, Gold 8.0+, Silver 6.5+, Bronze 5.0+. Below 5.0 is a bad rock.
+- No faces in photos, please. Photos on the leaderboard are public.
+
+### 3.9 Error states (any screen)
+Use the API's `message` exactly when there is one. Otherwise:
+- No connection: "No connection. Check your internet and try again."
+- Always offer a "Try again" button.
+
+---
+
+## 4. Admin page `/admin`
+
+- Asks for the admin key once and stores it in sessionStorage. All admin calls send it as `X-Admin-Key`. A wrong key shows "Wrong key."
+- **Entries table:** rank, card thumbnail, initials, score, medal, comment, source (web or asi1), created time, status (Visible or Hidden).
+  - "Hide" / "Unhide" button per row.
+  - "Delete" button per row. It opens a confirm dialog: "Delete this entry forever? This can't be undone." Buttons: "Delete forever", "Cancel".
+  - Filter: All / Visible / Hidden.
+- **"Download CSV" button:** calls `GET /api/admin/export.csv` and saves `rockary-leaderboard-<date>.csv`.
+- **Rejections tab:** the last 200 rejections (time, code, source).
+- Admin pages are excluded from search engines (`noindex`).
+
+---
+
+## 5. Backend tasks (follow the shared spec)
+
+1. Endpoints in shared spec section 6, with the exact messages listed there.
+2. AI call per shared spec sections 2–3. Scoring per section 4.
+3. Card image per section 8, using the medal PNGs from section 9 (stored as static assets). Setting `MEDAL_MODE`: `composite` (default) or `eyeart` (backup).
+4. Leaderboard rules per section 7, data per section 10, blocklist per section 11, limits per section 12.
+5. A daily cleanup job (section 10).
+6. CORS: allow the website's own origin. The agent calls server to server, so it needs no CORS.
+7. Never send `ASI_ONE_API_KEY`, `AGENT_KEY` or `ADMIN_KEY` to the browser.
+
+---
+
+## 6. Edge cases to handle
+
+- Same photo uploaded twice: returns the same result (by image hash).
+- Someone passes the user on the board while they type their name: the claim returns "The board moved. Your rock just missed it."
+- Claim after 30 minutes: "Too late to join the board. Rate your rock again."
+- Double-click on "Add to leaderboard": the button is disabled while the request runs, and the token is single-use on the server.
+- A very tall or wide photo: the card crops around the rock.
+- No `rock_box` from the AI: the card uses the fallback medal position.
+- Leaderboard with 0, 1 or exactly 100 entries.
+- An admin deletes an entry while someone is viewing it: the leaderboard reloads without it.
+
+---
+
+## 7. Done when
+
+- [ ] A rock photo on a phone goes from upload to result in under 15 seconds.
+- [ ] A cookie, a mug, a selfie and a blurry photo all show the right short rejection text.
+- [ ] The card shows the rock wearing the right medal, with no text on the image, and downloads.
+- [ ] A qualifying rock can join with a 3-letter name and comment, and appears highlighted on the leaderboard.
+- [ ] A blocked name shows "Not a valid name."
+- [ ] The admin can hide, unhide, delete (with confirm) and download a CSV.
+- [ ] The public site works in an incognito window with no login wall.
+- [ ] A Shelled share link (app.shelled.ai/share/...) is published for the hackathon proof.

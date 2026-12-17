@@ -1,0 +1,258 @@
+"""
+Rockary conversation logic (agent spec sections 6 and 7).
+
+The agent is a thin client: every score, medal, card and rejection text comes
+from the Rating API. This module has no uAgents imports so it can be tested
+without Agentverse. `storage` is any object with get/set/remove (ctx.storage).
+"""
+
+import asyncio
+import base64
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+
+STATE_TTL_SECONDS = 30 * 60
+RATE_LIMIT = 10
+RATE_WINDOW_SECONDS = 3600
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+IMAGE_DOWNLOAD_SECONDS = 5
+
+INTRO = (
+    "I'm Rockary. Send me a photo of a rock and I'll rate its shape, color, size "
+    "and pattern out of 10 and give it a medal.\n"
+    "Tip: put a coin next to it so I can judge the size."
+)
+TIMEOUT_TEXT = "Rockary: The rock judge took too long. Please send the photo again."
+CLAIM_TIMEOUT_TEXT = "Rockary: The rock judge took too long. Please try again."
+SERVER_TEXT = "Rockary: Something went wrong. Please try again."
+BAD_IMAGE_TEXT = "Rockary: Use a JPG, PNG or WebP photo under 8 MB."
+RATE_LIMIT_TEXT = "Rockary: Too many rocks for now. Try again later."
+SKIP_TEXT = "Rockary: OK, not added. Send another rock any time."
+NAME_TEXT = "Rockary: Use exactly 3 letters."
+
+
+class BadImage(Exception):
+    pass
+
+
+def _env_seconds(name, default):
+    try:
+        value = float(os.getenv(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def sniff_mime(data):
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def download_url(url):
+    with urllib.request.urlopen(url, timeout=IMAGE_DOWNLOAD_SECONDS) as response:
+        data = response.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise BadImage("image too large")
+    return data
+
+
+def post_api(path, body):
+    """POST JSON to the Rating API and return the parsed reply."""
+    base = os.getenv("ROCKARY_API_URL", "").strip().rstrip("/")
+    if not base:
+        raise RuntimeError("ROCKARY_API_URL is not set")
+    request = urllib.request.Request(
+        base + path,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    # Unredirected, so the key is never forwarded to another host.
+    request.add_unredirected_header("X-Agent-Key", os.getenv("AGENT_KEY", ""))
+    timeout = _env_seconds("LLM_TIMEOUT_SECONDS", 12.0)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        # Error replies (429, 400, 500) still carry the message to show.
+        reply = json.loads(error.read())
+        if isinstance(reply, dict) and reply.get("status"):
+            return reply
+        raise
+
+
+def clean_text(text):
+    """Drop the @agent mention ASI:One puts in front of the user's words."""
+    return re.sub(r"^(\s*@\S+)+", "", text or "").strip()
+
+
+def _number(value):
+    value = float(value)
+    return "10" if value == 10 else f"{value:.1f}"
+
+
+def format_result(reply):
+    url = reply["card_url"]
+    if not url.startswith(("https://", "http://")):
+        raise ValueError("card_url is not a web link")
+    scores = reply["scores"]
+    line = " · ".join(
+        f"{name.title()} {_number(scores[name])}"
+        for name in ("shape", "color", "size", "pattern")
+    )
+    overall = _number(reply["overall"])
+    if reply["medal"] == "bad_rock":
+        return (
+            f"![Your rock]({url})\n\n"
+            f"**Rockary score: {overall} / 10. Bad rock.**\n"
+            f"{line}\n\n"
+            "Send another photo to try a new rock."
+        )
+    text = (
+        f"![Your rock wearing its medal]({url})\n\n"
+        f"**Rockary score: {overall} / 10. {reply['medal'].title()} medal.**\n"
+        f"{line}\n\n"
+        f"[Download your rock]({url})"
+    )
+    if reply.get("qualifies") and reply.get("claim_token"):
+        text += (
+            "\n\nYour rock made the Rockary top 100!\n"
+            'Send 3 letters for your name (like ROK), or send "skip".'
+        )
+    return text
+
+
+def load_state(storage, sender, now=None):
+    state = storage.get(f"state:{sender}")
+    if not state:
+        return None
+    if (now or time.time()) >= state["expires_at"]:
+        storage.remove(f"state:{sender}")
+        return None
+    return state
+
+
+def allow_photo(storage, sender, now=None):
+    now = now or time.time()
+    key = f"rate:{sender}"
+    recent = [t for t in (storage.get(key) or []) if now - t < RATE_WINDOW_SECONDS]
+    if len(recent) >= RATE_LIMIT:
+        return False
+    storage.set(key, recent + [now])
+    return True
+
+
+async def _rate(storage, sender, fetch_image, api):
+    try:
+        image = await asyncio.to_thread(fetch_image)
+        mime_type = sniff_mime(image)
+        if not mime_type or len(image) > MAX_IMAGE_BYTES:
+            raise BadImage("unsupported image")
+    except Exception:
+        return BAD_IMAGE_TEXT
+
+    reply = await asyncio.to_thread(
+        api,
+        "/rate",
+        {"image_base64": base64.b64encode(image).decode(), "mime_type": mime_type},
+    )
+    if reply["status"] == "rejected":
+        return f"Rockary: {reply['message']} Send another photo to try again."
+    if reply["status"] != "ok":
+        return f"Rockary: {reply['message']}"
+
+    text = format_result(reply)
+    if reply.get("qualifies") and reply.get("claim_token") and reply["medal"] != "bad_rock":
+        storage.set(
+            f"state:{sender}",
+            {
+                "step": "name",
+                "rating_id": reply["rating_id"],
+                "claim_token": reply["claim_token"],
+                "comment_hint": reply.get("comment_hint") or "",
+                "initials": "",
+                "expires_at": time.time() + STATE_TTL_SECONDS,
+            },
+        )
+    return text
+
+
+async def _converse(storage, sender, text, state, api):
+    key = f"state:{sender}"
+    if not state:
+        return INTRO
+    if text.lower().strip(' ".!') == "skip":
+        storage.remove(key)
+        return SKIP_TEXT
+
+    if state["step"] == "name":
+        if not re.fullmatch(r"[A-Za-z]{3}", text):
+            return NAME_TEXT
+        state.update(step="comment", initials=text.upper())
+        storage.set(key, state)
+        question = "Where did you find your rock? 5 words max. Caveman talk welcome."
+        if state["comment_hint"]:
+            question += f'\nSend "ok" to use: "{state["comment_hint"]}"'
+        return question
+
+    comment = text
+    if text.lower().strip(' ".!') == "ok" and state["comment_hint"]:
+        comment = state["comment_hint"]
+    reply = await asyncio.to_thread(
+        api,
+        "/claim",
+        {
+            "rating_id": state["rating_id"],
+            "claim_token": state["claim_token"],
+            "initials": state["initials"],
+            "comment": comment,
+        },
+    )
+    if reply["status"] == "ok":
+        storage.remove(key)
+        return f"Rockary: You're #{reply['rank']} on the board! {reply['leaderboard_url']}"
+    if reply["status"] != "invalid":
+        return f"Rockary: {reply['message']}"
+    if reply["field"] == "initials":
+        state.update(step="name", initials="")
+        storage.set(key, state)
+        return f"Rockary: {reply['message']} Send 3 other letters."
+    if reply["field"] == "comment":
+        return f"Rockary: {reply['message']} Try again."
+    storage.remove(key)
+    return f"Rockary: {reply['message']}"
+
+
+async def handle(storage, sender, text, fetch_image=None, api=post_api, sla_seconds=None):
+    """
+    Return the reply to one user turn. `fetch_image` is a blocking function that
+    returns the photo's bytes, or None when the message has no photo.
+    Never raises and never takes much longer than the SLA.
+    """
+    deadline = sla_seconds or _env_seconds("AGENT_SLA_SECONDS", 15.0)
+    if fetch_image:
+        # A new photo always starts over.
+        storage.remove(f"state:{sender}")
+        if not allow_photo(storage, sender):
+            return RATE_LIMIT_TEXT
+        job = _rate(storage, sender, fetch_image, api)
+        timeout_text = TIMEOUT_TEXT
+    else:
+        job = _converse(storage, sender, clean_text(text), load_state(storage, sender), api)
+        timeout_text = CLAIM_TIMEOUT_TEXT
+    try:
+        return await asyncio.wait_for(job, timeout=deadline)
+    except (asyncio.TimeoutError, TimeoutError):
+        return timeout_text
+    except Exception as error:
+        print(f"Rockary request failed: {type(error).__name__}")
+        return SERVER_TEXT

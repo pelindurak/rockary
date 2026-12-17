@@ -1,0 +1,160 @@
+"""Tests from agent spec section 9, with a fake Rating API. Run: python test_rockary.py"""
+
+import asyncio
+import time
+import unittest
+
+import rockary
+
+JPEG = b"\xff\xd8\xff" + b"0" * 100
+RATED = {
+    "status": "ok",
+    "rating_id": "r1",
+    "overall": 8.7,
+    "medal": "gold",
+    "scores": {"shape": 9.1, "color": 8.0, "size": 10.0, "pattern": 7.6},
+    "card_url": "https://example.test/cards/r1.png",
+    "comment_hint": "Rock from beach. Me find.",
+    "qualifies": True,
+    "claim_token": "tok",
+}
+CLAIMED = {"status": "ok", "rank": 12, "leaderboard_url": "https://example.test/leaderboard#e1"}
+
+
+class Storage(dict):
+    def set(self, key, value):
+        self[key] = value
+
+    def remove(self, key):
+        self.pop(key, None)
+
+
+class FakeApi:
+    def __init__(self, rate=RATED, claim=CLAIMED, delay=0):
+        self.rate, self.claim, self.delay, self.calls = rate, claim, delay, []
+
+    def __call__(self, path, body):
+        self.calls.append((path, body))
+        time.sleep(self.delay)
+        reply = self.rate if path == "/rate" else self.claim
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+class RockaryTest(unittest.TestCase):
+    def setUp(self):
+        self.storage = Storage()
+        self.api = FakeApi()
+
+    def say(self, text="", photo=None, **kwargs):
+        fetch = (lambda: photo) if photo is not None else None
+        return asyncio.run(
+            rockary.handle(self.storage, "user", text, fetch, api=self.api, **kwargs)
+        )
+
+    def step(self):
+        state = rockary.load_state(self.storage, "user")
+        return state and state["step"]
+
+    def test_text_only_gives_intro(self):
+        self.assertEqual(self.say("hello"), rockary.INTRO)
+
+    def test_photo_gives_score_medal_and_card(self):
+        reply = self.say(photo=JPEG)
+        self.assertIn("**Rockary score: 8.7 / 10. Gold medal.**", reply)
+        self.assertIn("Shape 9.1 · Color 8.0 · Size 10 · Pattern 7.6", reply)
+        self.assertIn(RATED["card_url"], reply)
+        self.assertEqual(self.api.calls[0][1]["mime_type"], "image/jpeg")
+        self.assertEqual(self.step(), "name")
+
+    def test_bad_rock_has_no_join(self):
+        self.api.rate = {**RATED, "medal": "bad_rock", "overall": 4.1, "qualifies": False}
+        reply = self.say(photo=JPEG)
+        self.assertIn("Bad rock.", reply)
+        self.assertNotIn("top 100", reply)
+        self.assertIsNone(self.step())
+
+    def test_rejection_message_is_passed_through(self):
+        for message in ("Not a rock.", "Face visible.", "Too blurry."):
+            self.api.rate = {"status": "rejected", "message": message}
+            self.assertEqual(
+                self.say(photo=JPEG), f"Rockary: {message} Send another photo to try again."
+            )
+
+    def test_unreadable_image(self):
+        self.assertEqual(self.say(photo=b"not an image"), rockary.BAD_IMAGE_TEXT)
+        self.assertEqual(self.api.calls, [])
+
+    def test_api_down(self):
+        self.api.rate = ConnectionError()
+        self.assertEqual(self.say(photo=JPEG), rockary.SERVER_TEXT)
+
+    def test_slow_api_times_out(self):
+        self.api.delay = 0.5
+        self.assertEqual(self.say(photo=JPEG, sla_seconds=0.1), rockary.TIMEOUT_TEXT)
+
+    def test_name_then_ok_claims_with_hint(self):
+        self.say(photo=JPEG)
+        self.assertIn('Send "ok" to use', self.say("@agent1qabc rok"))
+        self.assertIn("You're #12 on the board!", self.say("ok"))
+        body = self.api.calls[-1][1]
+        self.assertEqual(body["initials"], "ROK")
+        self.assertEqual(body["comment"], RATED["comment_hint"])
+        self.assertIsNone(self.step())
+
+    def test_invalid_name_asks_again(self):
+        self.say(photo=JPEG)
+        for name in ("ab", "1234", "ÄÄÄ"):
+            self.assertEqual(self.say(name), rockary.NAME_TEXT)
+        self.assertEqual(self.step(), "name")
+
+    def test_blocked_name_goes_back_to_name_step(self):
+        self.say(photo=JPEG)
+        self.say("abc")
+        self.api.claim = {"status": "invalid", "field": "initials", "message": "Not a valid name."}
+        self.assertEqual(
+            self.say("Big river."), "Rockary: Not a valid name. Send 3 other letters."
+        )
+        self.assertEqual(self.step(), "name")
+
+    def test_long_comment_stays_on_comment_step(self):
+        self.say(photo=JPEG)
+        self.say("abc")
+        self.api.claim = {"status": "invalid", "field": "comment", "message": "Too long."}
+        self.assertEqual(self.say("one two three four five six"), "Rockary: Too long. Try again.")
+        self.assertEqual(self.step(), "comment")
+
+    def test_expired_token_clears_state(self):
+        self.say(photo=JPEG)
+        self.say("abc")
+        self.api.claim = {"status": "invalid", "field": "token", "message": "Too late."}
+        self.assertEqual(self.say("ok"), "Rockary: Too late.")
+        self.assertIsNone(self.step())
+
+    def test_skip_at_each_step(self):
+        for messages in (["Skip"], ["abc", "skip"]):
+            self.say(photo=JPEG)
+            replies = [self.say(m) for m in messages]
+            self.assertEqual(replies[-1], rockary.SKIP_TEXT)
+            self.assertIsNone(self.step())
+
+    def test_state_expires(self):
+        self.say(photo=JPEG)
+        self.storage["state:user"]["expires_at"] = time.time() - 60
+        self.assertEqual(self.say("abc"), rockary.INTRO)
+
+    def test_new_photo_starts_over(self):
+        self.say(photo=JPEG)
+        self.say("abc")
+        self.say(photo=JPEG)
+        self.assertEqual(self.step(), "name")
+
+    def test_rate_limit(self):
+        for _ in range(rockary.RATE_LIMIT):
+            self.say(photo=JPEG)
+        self.assertEqual(self.say(photo=JPEG), rockary.RATE_LIMIT_TEXT)
+
+
+if __name__ == "__main__":
+    unittest.main()
