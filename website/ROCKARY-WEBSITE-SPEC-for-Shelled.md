@@ -53,7 +53,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 
 ### 3.1 Home `/`
 - Title: "Rockary"
-- One line: "Rate your rock. Get a medal. Make the top 100."
+- One line: "Rate your rock. Earn a medal. Make the top 100."
 - Main button: "Upload a rock photo". On mobile it offers the camera or the photo library (`<input type="file" accept="image/*" capture="environment">` plus a library option).
 - Small tip under the button: "Tip: put a coin next to your rock so we can judge its size."
 - Link: "See the leaderboard"
@@ -108,13 +108,17 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 
 ### 3.8 How scoring works (small modal or section)
 Plain text:
-- Shape: rounder and smoother scores higher.
-- Color: more interesting colors score higher.
-- Size: palm-sized rocks (4–10 cm) score best. Too small or too big loses points.
-- Pattern: bands, veins, speckles and crystals score higher.
-- Your score is the average of the four.
-- Medals: Diamond 9.6+, Gold 8.0+, Silver 6.5+, Bronze 5.0+. Below 5.0 is a bad rock.
+- Rockary looks at your rock's shape, color, size and pattern and scores it out of 10.
+- Great rocks earn a medal. Not every rock does.
+- Tips for a great photo:
+  - Use good light and a plain background.
+  - Fill most of the frame with the rock.
+  - Show off its best side: colors, bands, speckles, crystals or fossils.
+  - Put a coin next to it so we can judge its size.
+  - One rock per photo.
 - No faces in photos, please. Photos on the leaderboard are public.
+
+Do not show the scoring weights, size ranges or medal score levels anywhere on the site.
 
 ### 3.9 Error states (any screen)
 Use the API's `message` exactly when there is one. Otherwise:
