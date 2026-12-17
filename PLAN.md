@@ -8,10 +8,13 @@ Keep this file short and current. Your coding agent reads it before every change
 - **One-line pitch:** Anyone who picks up rocks sends a photo and gets a score out of 10. Great rocks earn a medal and a shot at the global top 100.
 - **Working public URL:** Agentverse profile is live: https://agentverse.ai/agents/details/agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u/profile (ASI:One link not verified yet)
 - **Team (1 to 2 builders):** @pelin + @adam-2
-  - **@adam-2:** website and Rating API, built in Shelled (`website/`)
-  - **@pelin:** Fetch.ai agent on Agentverse / ASI:One (`fetch-agent/`) and the medal images (`shared/medals/`)
+  - **@pelin:** Fetch.ai agent on Agentverse / ASI:One (`fetch-agent/`), the medal images (`shared/medals/`) and jingles (`shared/jingles/`), and the Rating API backend with Claude Code (`website/api/`)
+  - **@adam-2:** website front end, including the leaderboard page, with Claude Code (`website/`)
+  - **Hosting:** website and Rating API on Vercel; database and card storage on Supabase
 - **Main Challenge:** Get your agent hired (`fetch-hired`)
-- **Optional Power-Up (0 to 2, 1 recommended):** Build with Shelled (`shelled-sweat`)
+- **Optional Power-Up (0 to 2, 1 recommended):** Build with Shelled (`shelled-sweat`), using MCPs from Shelled's Merry Shipmas list. The website and API code are written with Claude Code.
+  - **Eye.Art** (image generation, `https://eye.art/api/eye-mcp`): the card image, where the rock wears its medal, and the five medal PNGs. The medal PNG overlay is the fallback when generation is too slow or fails.
+  - **Sheep Music** (music generation, `https://sheep.music/mcp`): a short celebration jingle for each medal, made once. Bad rocks get none.
 
 ## 30-Second First-Time Test
 
@@ -32,6 +35,6 @@ Describe the exact path a first-time visitor or judge takes with zero login wall
 
 ## Next 1 Milestone
 
-- **Goal:** Agent live on Agentverse with the Chat Protocol and reachable at its ASI:One link
+- **Goal:** A rock photo sent in ASI:One gets a real score and card back from the live Rating API (`POST /api/rate` on Vercel)
 - **User signal behind it:** None yet. This is the first working link.
-- **Done when:** The link opens Rockary (not the general assistant) in an incognito window, and the Agentverse profile returns HTTP 200
+- **Done when:** In an incognito window, the ASI:One link opens Rockary (not the general assistant), a rock photo gets its score and card in under 15 seconds, and the Agentverse profile returns HTTP 200

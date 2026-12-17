@@ -129,6 +129,8 @@ Shape {shape} · Color {color} · Size {size} · Pattern {pattern}
 Send another photo to try a new rock.
 ```
 
+**Jingle:** if the reply has an `audio_url` that is an https link (medal rocks only), add one line after the scores: `[Play your medal jingle]({audio_url})`. If it's null or missing, add nothing.
+
 **If `qualifies` is true**, add to the same message and set step = `name`:
 ```
 Your rock made the Rockary top 100!

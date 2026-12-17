@@ -7,7 +7,7 @@ Built for Merry Shipmas, starting from [nerdconf/shipmas-starter](https://github
 | Folder | What's in it |
 |---|---|
 | [`fetch-agent/`](fetch-agent/) | The ASI:One agent, hosted on Agentverse, and its [spec](fetch-agent/ROCKARY-AGENT-SPEC-for-Claude-Code.md) |
-| [`website/`](website/) | The website and Rating API, built with Shelled, and its [spec](website/ROCKARY-WEBSITE-SPEC-for-Shelled.md) |
+| [`website/`](website/) | The website and Rating API on Vercel and Supabase, and its [spec](website/ROCKARY-WEBSITE-SPEC.md) |
 | [`shared/`](shared/) | What both sides use: the [shared spec](shared/ROCKARY-SHARED-SPEC.md), the name blocklist and the medal images |
 | [`ai-system/`](ai-system/) | Planning files from the starter |
 

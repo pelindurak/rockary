@@ -1,6 +1,6 @@
-# Rockary website: spec for Shelled
+# Rockary website: spec
 
-Paste this into Shelled together with ROCKARY-SHARED-SPEC.md.
+Read this together with `shared/ROCKARY-SHARED-SPEC.md`. Built with Claude Code.
 The shared spec defines the rating rules, the Rating API, the data and the card image. This file defines the website and its backend.
 
 ---
@@ -14,14 +14,24 @@ A multi-view web app for Rockary, a rock rating game. It has:
 
 There are no user accounts or logins. Only the admin page needs a key.
 
-Stack: TypeScript + React front end. The backend needs:
-- server routes
-- a database
-- public file storage for card images
-- server-side secrets: `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`
-- an image library for cropping and compositing (for example sharp on Node)
+Stack:
+- One Vercel project in this folder: a TypeScript + React front end, and the Rating API as server routes under `/api` (Node runtime).
+- Supabase: Postgres for the data, and Storage for the public `cards/` files. The server talks to Supabase with the service role key. The medal PNGs and jingles from `shared/` are served as static files. The browser never touches Supabase directly.
+- sharp for cropping and the composite card.
+- MCPs from Shelled's Merry Shipmas list. Eye.Art (`https://eye.art/api/eye-mcp`) makes the AI card, called from the server routes with an MCP client. Sheep Music (`https://sheep.music/mcp`) was used once to make the medal jingles; it isn't called at runtime.
+- Server-side secrets (Vercel environment variables): `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IMAGE_GEN_API_KEY`. Setting: `CARD_MODE`.
 
-**If Shelled can't provide a backend:** build the front end in Shelled, and put the backend on Supabase (Postgres, Storage, Edge Functions). Use a Deno-compatible image library such as ImageScript there. The front end only talks to the endpoints in the shared spec, so the backend can live anywhere.
+Who builds what:
+- @pelin: the Rating API (`/api/*`, shared spec section 6) with Claude Code.
+- @adam-2: the screens in section 3, including the leaderboard page, with Claude Code.
+- The front end only talks to the endpoints in the shared spec, so both parts can be built at the same time.
+
+Build order:
+1. `POST /api/rate` with the composite card, so the agent can ship v1.
+2. The AI card (shared spec 8a).
+3. The rating screens (3.1 to 3.5, 3.9).
+4. `POST /api/claim`, `GET /api/leaderboard`, the join panel and the leaderboard page.
+5. The medal jingles (shared spec section 13), then the admin page.
 
 ---
 
@@ -76,6 +86,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 
 ### 3.5 Result
 - Card image (the rock wearing its medal), large.
+- If `audio_url` is set, the medal jingle plays once when the result appears, if the browser allows it. A small sound button next to the score plays it again. Bad rocks have no jingle.
 - Overall score big: "8.7 / 10"
 - Medal name: "Gold medal" / "Silver medal" / "Bronze medal" / "Diamond medal"
 - The four scores as plain numbers in a row: Shape 9.1 · Color 8.0 · Size 10 · Pattern 7.6
@@ -144,11 +155,12 @@ Use the API's `message` exactly when there is one. Otherwise:
 
 1. Endpoints in shared spec section 6, with the exact messages listed there.
 2. AI call per shared spec sections 2–3. Scoring per section 4.
-3. Card image per section 8, using the medal PNGs from section 9 (stored as static assets). Setting `MEDAL_MODE`: `composite` (default) or `eyeart` (backup).
-4. Leaderboard rules per section 7, data per section 10, blocklist per section 11, limits per section 12.
-5. A daily cleanup job (section 10).
-6. CORS: allow the website's own origin. The agent calls server to server, so it needs no CORS.
-7. Never send `ASI_ONE_API_KEY`, `AGENT_KEY` or `ADMIN_KEY` to the browser.
+3. Card image per section 8: the AI card first (`CARD_MODE=ai`), with the composite card as the fallback, using the medal PNGs from section 9 (stored as static assets).
+4. Medal jingle per section 13: return the static jingle URL for the medal.
+5. Leaderboard rules per section 7, data per section 10, blocklist per section 11, limits per section 12.
+6. A daily cleanup job (section 10), for example a Vercel cron job.
+7. CORS: allow the website's own origin. The agent calls server to server, so it needs no CORS.
+8. Never send any server secret (section 1) to the browser.
 
 ---
 
@@ -160,6 +172,9 @@ Use the API's `message` exactly when there is one. Otherwise:
 - Double-click on "Add to leaderboard": the button is disabled while the request runs, and the token is single-use on the server.
 - A very tall or wide photo: the card crops around the rock.
 - No `rock_box` from the AI: the card uses the fallback medal position.
+- The AI card is slow or fails: the composite card is used, and the reply still arrives on time.
+- No `audio_url` (bad rock): no jingle and no sound button.
+- The browser blocks autoplay: the result shows normally and the sound button still works.
 - Leaderboard with 0, 1 or exactly 100 entries.
 - An admin deletes an entry while someone is viewing it: the leaderboard reloads without it.
 
@@ -169,9 +184,9 @@ Use the API's `message` exactly when there is one. Otherwise:
 
 - [ ] A rock photo on a phone goes from upload to result in under 15 seconds.
 - [ ] A cookie, a mug, a selfie and a blurry photo all show the right short rejection text.
-- [ ] The card shows the rock wearing the right medal, with no text on the image, and downloads.
+- [ ] The card shows the rock wearing the right medal, with no text on the image, and downloads. With `CARD_MODE=ai`, most cards are AI-made and slow ones fall back to the composite.
+- [ ] A medal rock plays its medal's jingle on the result screen. A bad rock plays nothing.
 - [ ] A qualifying rock can join with a 3-letter name and comment, and appears highlighted on the leaderboard.
 - [ ] A blocked name shows "Not a valid name."
 - [ ] The admin can hide, unhide, delete (with confirm) and download a CSV.
 - [ ] The public site works in an incognito window with no login wall.
-- [ ] A Shelled share link (app.shelled.ai/share/...) is published for the hackathon proof.

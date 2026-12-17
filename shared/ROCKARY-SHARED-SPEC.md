@@ -1,6 +1,6 @@
 # Rockary: shared spec
 
-Give this file to BOTH Shelled (website) and Claude Code (agent).
+Read this file before working on the website, the Rating API or the agent.
 It defines the rating rules and the API that both sides use.
 
 ---
@@ -11,10 +11,10 @@ People upload a photo of a rock. An AI rates the rock out of 10 on four factors,
 
 Rockary has two front doors:
 
-- **Website**, built with Shelled.
+- **Website**, built with Claude Code, hosted on Vercel.
 - **ASI:One agent**, built with Claude Code on Fetch.ai / Agentverse.
 
-**One rater.** All rating, image making, validation and leaderboard logic lives in ONE backend: the Rating API (section 6). The website and the agent both call it. The agent holds no rating logic of its own. This guarantees the same rock gets the same score from both.
+**One rater.** All rating, image making, validation and leaderboard logic lives in ONE backend: the Rating API (section 6). It runs as server routes in the website's Vercel project, with the database and card storage on Supabase. The website and the agent both call it. The agent holds no rating logic of its own. This guarantees the same rock gets the same score from both.
 
 ---
 
@@ -145,6 +145,7 @@ Response when accepted:
   "scores": { "shape": 9.1, "color": 8.0, "size": 10.0, "pattern": 7.6 },
   "size_cm": 6.5,
   "card_url": "https://.../cards/<rating_id>.png",
+  "audio_url": "https://.../jingles/jingle-gold.mp3 or null",
   "comment_hint": "Rock from beach. Me find.",
   "qualifies": true,
   "claim_token": "random string or null",
@@ -172,7 +173,7 @@ Behaviour:
 1. Compute the SHA-256 hash of the original image bytes. If that hash was rated before, return the stored result without calling the AI again (same photo = same score). If it was not claimed yet and still qualifies, issue a fresh claim token.
 2. Call the AI (sections 2–3). If rejected, log `{time, reject_code, source}` and return the rejection.
 3. Score it (section 4).
-4. Make the card image (section 8) and store it at a public URL.
+4. Make the card image (section 8) and store it at a public URL. Pick the medal's jingle (section 13).
 5. Decide `qualifies` (section 7). If true, create a claim token.
 6. Save the rating row and return the response.
 7. Target: the whole request finishes in under 12 seconds.
@@ -241,6 +242,20 @@ Returns visible entries only, best first:
 
 Output: PNG, 1080 × 1080. **No text on the image.**
 
+Setting `CARD_MODE`: `ai` (default) or `composite`.
+
+### 8a. AI card (`CARD_MODE=ai`)
+
+1. Crop the photo to a 1080 × 1080 square around the rock (step 1 of 8b).
+2. Send it to Eye.Art's image generation MCP (`https://eye.art/api/eye-mcp`), called from the server, with this prompt, filling in the medal:
+   > Edit this photo so the rock is wearing a [GOLD] award medal on a V-shaped ribbon, like a medal worn around the neck. The ribbon drapes over the top of the rock and the medal hangs on its front. Keep the rock, its colors, its markings and the background exactly as they are. No text, no numbers, no faces, no people.
+   - Medal words: diamond = "pale blue, sparkly crystal", gold, silver, bronze = classic metal, bad rock = "dull grey, slightly cracked stone medal on a faded ribbon".
+3. Eye.Art's credentials (`IMAGE_GEN_API_KEY`) are a server secret. If Eye.Art offers more than one model or quality level, pick one that usually finishes in under 6 seconds.
+4. Time limit: whatever is left of the 12-second budget, minus 1 second. If it times out, errors, or returns nothing, make the composite card (8b) instead. The user always gets a card.
+5. Use the same photo hash as section 6: a repeat photo reuses its stored card and never calls the model again.
+
+### 8b. Composite card (`CARD_MODE=composite`, and the fallback for 8a)
+
 1. Crop the photo to a square centered on the center of `rock_box`. If the rock is bigger than the square, use the largest square that fits. If `rock_box` is null, crop around the image center.
 2. Convert `rock_box` into the cropped image's coordinates.
 3. Pick the medal graphic for the medal value (section 9).
@@ -252,11 +267,9 @@ Output: PNG, 1080 × 1080. **No text on the image.**
 5. Fallback: if `rock_box` is null or smaller than 15% of the image width, scale the graphic to 45% of the image width and center it in the lower middle of the image.
 6. Store it at a public URL. The same image is used by the website and the agent.
 
-Backup method (setting `MEDAL_MODE=eyeart`): instead of steps 3–5, ask Eye.Art to edit the photo so the rock wears the medal. Only use this if it finishes inside the time limit.
-
 ---
 
-## 9. Medal graphics (made once with Eye.Art)
+## 9. Medal graphics (for the composite card; made once with Eye.Art)
 
 Five transparent PNGs, 1024 × 1024, same style:
 `medal-diamond.png`, `medal-gold.png`, `medal-silver.png`, `medal-bronze.png`, `medal-bad-rock.png`.
@@ -275,13 +288,13 @@ Variants:
 
 ## 10. Data
 
-**ratings**: id, image_hash (unique), source (web/asi1), shape, color, size, pattern, size_cm, overall, medal, rock_box (json), comment_hint, card_path, claim_token_hash, claim_expires_at, claimed (bool), created_at
+**ratings**: id, image_hash (unique), source (web/asi1), shape, color, size, pattern, size_cm, overall, medal, rock_box (json), comment_hint, card_path, card_kind (ai/composite), claim_token_hash, claim_expires_at, claimed (bool), created_at
 
 **leaderboard_entries**: id, rating_id (unique), initials, comment, overall, medal, hidden (bool, default false), created_at
 
 **rejections**: id, reject_code, source, created_at
 
-**Storage:** `cards/` (public). Originals are not stored long term. Use the original only while rating, or keep it 7 days at most.
+**Storage:** `cards/` (public), in Supabase Storage. The medal PNGs and jingles are static files shipped with the website. Originals are not stored long term. Use the original only while rating, or keep it 7 days at most.
 
 **Cleanup:** delete cards and ratings for rocks that never joined the board after 7 days.
 
@@ -299,3 +312,15 @@ Variants:
 
 - Website: 10 ratings per hour per IP. 5 claims per hour per IP.
 - Agent: 10 ratings per hour per ASI:One sender (enforced by the agent), plus a global agent cap of 300 per hour on the server.
+
+---
+
+## 13. Medal jingles (made once with Sheep Music)
+
+A short celebration jingle for each medal. No words, no voice.
+
+- Four MP3s, 2 to 4 seconds each, made once with Sheep Music's music generation MCP (`https://sheep.music/mcp`) and kept in `shared/jingles/`: `jingle-diamond.mp3`, `jingle-gold.mp3`, `jingle-silver.mp3`, `jingle-bronze.mp3`.
+- Same style for all four, rising in excitement from bronze to diamond. Diamond is the biggest and sparkliest.
+- Bad rock gets no jingle.
+- `POST /api/rate` returns `audio_url` = the public URL of the jingle for the rock's medal, or `null` for a bad rock. Nothing is generated while rating, so audio never slows the reply.
+- Rejections and errors have no audio.
