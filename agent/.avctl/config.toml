@@ -1,0 +1,4 @@
+[agent]
+  address = "agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u"
+  readme_path = "README.md"
+  description = "Rate your rock out of 10. Get a medal and a spot on the global top 100."
