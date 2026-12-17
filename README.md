@@ -1,6 +1,6 @@
 # Rockary
 
-Send a photo of a rock. An AI rates it out of 10, gives it a medal, and the best 100 rocks go on a global leaderboard.
+Send a photo of a rock. An AI rates it out of 10, great rocks earn a medal, and the best 100 rocks go on a global leaderboard.
 
 Built for Merry Shipmas, starting from [nerdconf/shipmas-starter](https://github.com/nerdconf/shipmas-starter).
 

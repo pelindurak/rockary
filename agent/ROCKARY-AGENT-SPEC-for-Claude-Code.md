@@ -165,11 +165,12 @@ At most 10 photos per hour per sender. Over the limit: "Rockary: Too many rocks 
 ## 8. Agentverse profile (for discovery and the judges)
 
 - Name: **Rockary**. Handle: `@rockary`, or the closest one available.
-- Short description: "Rate your rock out of 10. Get a medal and a spot on the global top 100."
-- README should include:
-  - What it does, in 3 plain sentences.
+- Short description: "Rate your rock out of 10. Great rocks earn a medal and a shot at the global top 100."
+- README is for end users and customers. It should include:
+  - What it does, in 3 plain sentences. Not every rock gets a medal.
   - Example prompts: "Rate my rock" (with a photo), "How does my rock look?", "Is this a good rock?", "Rate this stone", "Rate my pebble".
-  - The scoring factors and medal levels (copy from the shared spec, section 4).
+  - Tips for a good photo.
+  - Do not publish the scoring weights, size ranges or medal score levels.
   - The link to the website and leaderboard.
   - Privacy note: no faces; leaderboard photos are public.
 - Avatar: the gold medal graphic.
