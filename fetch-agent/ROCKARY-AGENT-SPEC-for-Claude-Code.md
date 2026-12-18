@@ -66,7 +66,7 @@ Keep `.env` in `.gitignore`. Never print key values in logs.
 1. Send a `ChatAcknowledgement` immediately for every `ChatMessage`, before any slow work.
 2. Wrap the whole job in `asyncio.wait_for(..., AGENT_SLA_SECONDS)`. On timeout, reply with the timeout text (section 7). There must never be a silent hang.
 3. End-to-end time from photo to result: under 20 seconds, aiming for under 12.
-4. Telemetry: for each real user interaction, call the starter's `fetch_users_ping.py`. It hashes the sender locally with HMAC-SHA256 into `hashed_person_id` (`u_<24 hex>`) and posts `project_id`, `channel: fetch` and `hashed_person_id` to `POST https://app.merryshipmas.com/api/v1/public/users` with header `X-MS-Ingest-Key`. Do it in the background so it never slows a reply.
+4. Telemetry: for each real user interaction, call the starter's `fetch_users_ping.py`. It hashes the sender locally with HMAC-SHA256 into `hashed_person_id` (`u_<24 hex>`) and posts `project_id`, `channel: fetch` and `hashed_person_id` to `POST https://app.merryshipmas.com/api/v1/public/users` with header `X-MS-Ingest-Key`. Do it in the background so it never slows a reply. Ping only for chat messages: web visitors are counted by the website's `u.js` script, so never ping for a web request as well.
 5. Every reply names the agent ("Rockary"), so users see they reached the specialist and not the general assistant.
 
 ---

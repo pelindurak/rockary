@@ -55,6 +55,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 ```
 
 - It needs no secret key.
+- It counts website visitors only. The agent counts ASI:One chats with its own server-side ping, and the Rating API never pings, so nobody is counted twice.
 - It only counts visits when the site's address matches the live URL saved for Rockary on app.merryshipmas.com. It is rejected on localhost and preview links, so test on the published site in an incognito window.
 
 ---
