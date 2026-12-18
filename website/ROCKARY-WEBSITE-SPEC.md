@@ -66,8 +66,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - Title: "Rockary"
 - One line: "Rate your rock. Earn a medal. Make the top 100."
 - Main button: "Upload a rock photo". On mobile it offers the camera or the photo library (`<input type="file" accept="image/*" capture="environment">` plus a library option).
-- Link: "See the leaderboard"
-- Preview of the top 3 entries (card thumbnail, initials, score).
+- The top 10 entries (rank, card thumbnail, initials, score, medal, comment), with a big "See the top 100" button underneath that opens the leaderboard.
 - Footer: "Also on ASI:One" with a link to the agent (`ASI_AGENT_URL`, set later), and a short "How scoring works" link that opens section 3.8.
 
 ### 3.2 Before upload (client side)
