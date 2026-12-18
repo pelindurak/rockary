@@ -8,8 +8,8 @@ Keep this file short and current. Your coding agent reads it before every change
 - **One-line pitch:** Anyone who picks up rocks sends a photo and gets a score out of 10. Great rocks earn a medal and a shot at the global top 100.
 - **Working public URL:** Site and Rating API live at https://rockary.vercel.app. Agentverse profile is live: https://agentverse.ai/agents/details/agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u/profile (ASI:One link not verified in incognito yet)
 - **Team (1 to 2 builders):** @pelin + @adam-2
-  - **@pelin:** Fetch.ai agent on Agentverse / ASI:One (`fetch-agent/`), the medal images (`shared/medals/`) and jingles (`shared/jingles/`), and the Rating API backend with Claude Code (`website/app/api/` and `website/lib/`)
-  - **@adam-2:** website front end, including the leaderboard page, with Claude Code (`website/`)
+  - **@pelin:** Fetch.ai agent on Agentverse / ASI:One (`fetch-agent/`), the medal images (`shared/medals/`) and jingles (`shared/jingles/`), and the Rating API backend and website code with Claude Code (`website/`)
+  - **@adam-2:** website design elements and styles, which @pelin builds into the pages
   - **Hosting:** website and Rating API on Vercel; database and card storage on Supabase
 - **Main Challenge:** Get your agent hired (`fetch-hired`)
 - **Optional Power-Up (0 to 2, 1 recommended):** Build with Shelled (`shelled-sweat`), using MCPs from Shelled's Merry Shipmas list. The website and API code are written with Claude Code.
@@ -35,7 +35,7 @@ Describe the exact path a first-time visitor or judge takes with zero login wall
 
 ## Next 1 Milestone
 
-- **Status (2026-12-18):** Done: the API is deployed on Vercel with Supabase behind it, the agent is live on Agentverse pointing at it, a test photo returned a score and card, and telemetry shows 4 outside users. Still to do: the incognito ASI:One test, ship v1 on the Merry Shipmas web page, 2 peer notes given and 2 received, a v2 shipped from feedback, then submit. Submission closes Sun 20 Dec 07:59 UTC (10:59 Istanbul).
+- **Status (2026-12-18):** Done: the API is deployed on Vercel with Supabase behind it, the agent is live on Agentverse pointing at it, a test photo returned a score and card, and telemetry shows 4 outside users. v2 is also live (details below), but it came from the builder's own test and timings, not peer feedback. Still to do: the incognito ASI:One test, ship v1 on the Merry Shipmas web page, 2 peer notes given and 2 received, a version shipped from that feedback (Rung 4), then submit. Not built yet: the leaderboard (claim and leaderboard routes and pages); until then no rock qualifies for the board. Submission closes Sun 20 Dec 07:59 UTC (10:59 Istanbul).
 - **Goal:** Finish v1 verification, then keep shipping from feedback. v2 is live (18 Dec): photos up to 8 MB via direct upload to Supabase, browser-side shrinking on the website, and speed and cost fixes (smaller AI image, JPEG card, one-call rate limit, step timing logs). A 4.4 MB test photo was rated on the live agent in about 6.3 s of agent time (about 10 s before the link path, where the server downloads the photo straight from the host the chat app serves it from). The `AI_IMAGE_SIDE` setting is there to test a smaller AI image later. A daily cleanup job is live (unclaimed ratings and cards are deleted after 7 days); its first real deletions come about a week after the first ratings.
 - **User signal behind it:** The builder's own test: a 4.5 MB phone-size photo got "too big" instead of a rating. Outside-user feedback should now steer what v2 does next.
 - **Done when (v1):** In an incognito window, the ASI:One link opens Rockary (not the general assistant), a rock photo gets its score and card in under 15 seconds, and the Agentverse profile returns HTTP 200

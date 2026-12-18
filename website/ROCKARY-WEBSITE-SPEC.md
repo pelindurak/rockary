@@ -19,7 +19,7 @@ Stack:
 - Supabase: Postgres for the data, and Storage for the public `cards/` files. The server talks to Supabase with the service role key. The medal PNGs and jingles from `shared/` are served as static files. The browser never touches Supabase directly.
 - sharp for cropping and the composite card.
 - MCPs from Shelled's Merry Shipmas list. Eye.Art (`https://eye.art/api/eye-mcp`) makes the AI card, called from the server routes with an MCP client. Sheep Music (`https://sheep.music/mcp`) was used once to make the medal jingles; it isn't called at runtime.
-- Server-side secrets (Vercel environment variables): `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IMAGE_GEN_API_KEY`. Setting: `CARD_MODE`.
+- Server-side secrets (Vercel environment variables): `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IMAGE_GEN_API_KEY`. Optional settings: `CARD_MODE`, `PHOTO_HOSTS` (hosts the server may download agent photos from), `AI_IMAGE_SIDE` (size of the photo copy the AI sees), and the secret `CRON_SECRET` (for the daily cleanup route).
 
 Who builds what:
 - @pelin: the Rating API (`/api/*`, shared spec section 6) with Claude Code.
