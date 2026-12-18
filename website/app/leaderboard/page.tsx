@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import BoardRow, { MEDAL_NAMES, type Entry } from "../BoardRow";
+import { downloadCard } from "@/lib/download-card";
 
 export default function LeaderboardPage() {
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -33,19 +34,7 @@ export default function LeaderboardPage() {
     document.getElementById(id)?.scrollIntoView({ block: "center" });
   }, [entries]);
 
-  async function download(entry: Entry) {
-    try {
-      const blob = await (await fetch(entry.card_url)).blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `rockary-${entry.overall.toFixed(1)}.jpg`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      window.open(entry.card_url, "_blank", "noopener");
-    }
-  }
+  const download = (entry: Entry) => downloadCard(entry.card_url, entry.overall);
 
   return (
     <main className="app">

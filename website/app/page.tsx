@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import BoardRow, { MEDAL_NAMES, type Entry } from "./BoardRow";
 import EntryPanel from "./EntryPanel";
+import { downloadCard } from "@/lib/download-card";
 import { blobToBase64, shrinkPhotoInBrowser } from "@/lib/shrink-client";
 
 interface RateReply {
@@ -104,6 +105,11 @@ export default function Home() {
             </div>
             <div className={`medal-name medal-${reply.medal}`}>{MEDAL_NAMES[reply.medal ?? ""] ?? reply.medal}</div>
           </div>
+          <p className="after-rows">
+            <button type="button" className="btn main" onClick={() => downloadCard(reply.card_url!, reply.overall ?? 0)}>
+              Download image
+            </button>
+          </p>
         </section>
       )}
       {reply?.status === "ok" && reply.on_board && reply.rating_id && (
