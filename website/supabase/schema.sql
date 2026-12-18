@@ -93,6 +93,47 @@ $$;
 revoke execute on function delete_expired_ratings(timestamptz, int) from public, anon, authenticated;
 grant execute on function delete_expired_ratings(timestamptz, int) to service_role;
 
+-- Joining the board (shared spec sections 6 and 7), done in one step so two claims can't race.
+-- Checks the token (right, unused, not expired) and that the rock still makes the top 100, then saves the entry.
+-- Returns result = 'ok' | 'bad_token' | 'missed'. Called by /api/claim.
+create or replace function claim_rating(p_rating_id uuid, p_token_hash text, p_initials text, p_comment text)
+returns table (result text, entry_id uuid, rank int)
+language plpgsql
+as $$
+declare
+  r ratings%rowtype;
+  visible int;
+  hundredth numeric;
+  new_id uuid;
+  pos int;
+begin
+  perform pg_advisory_xact_lock(4242);
+  select * into r from ratings where id = p_rating_id for update;
+  if not found or r.claimed or r.claim_token_hash is null or r.claim_token_hash <> p_token_hash
+     or r.claim_expires_at is null or r.claim_expires_at < now() then
+    return query select 'bad_token'::text, null::uuid, null::int;
+    return;
+  end if;
+  select count(*), min(t.overall) into visible, hundredth from (
+    select e.overall from leaderboard_entries e where not e.hidden order by e.overall desc, e.created_at asc limit 100
+  ) t;
+  if r.medal = 'bad_rock' or (visible >= 100 and r.overall <= hundredth) then
+    return query select 'missed'::text, null::uuid, null::int;
+    return;
+  end if;
+  insert into leaderboard_entries (rating_id, initials, comment, overall, medal)
+    values (r.id, p_initials, p_comment, r.overall, r.medal)
+    returning id into new_id;
+  update ratings set claimed = true, claim_token_hash = null where id = r.id;
+  -- Older entries rank higher on a tie, and this one is the newest.
+  select count(*) + 1 into pos from leaderboard_entries e
+    where not e.hidden and e.id <> new_id and e.overall >= r.overall;
+  return query select 'ok'::text, new_id, pos;
+end;
+$$;
+revoke execute on function claim_rating(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function claim_rating(uuid, text, text, text) to service_role;
+
 -- Only the server (service role key) touches these tables. No public access.
 alter table ratings enable row level security;
 alter table leaderboard_entries enable row level security;

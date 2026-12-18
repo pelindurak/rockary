@@ -1,7 +1,10 @@
 "use client";
 // Minimal upload form: pick a photo, shrink it in the browser, send it to /api/rate.
 // Cave-wall styling lives in globals.css and CaveBackdrop.tsx.
-import { useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import BoardRow, { MEDAL_NAMES, type Entry } from "./BoardRow";
+import JoinPanel from "./JoinPanel";
 import { blobToBase64, shrinkPhotoInBrowser } from "@/lib/shrink-client";
 
 interface RateReply {
@@ -10,17 +13,32 @@ interface RateReply {
   overall?: number;
   medal?: string;
   card_url?: string;
+  rating_id?: string;
+  qualifies?: boolean;
+  claim_token?: string | null;
+  claim_expires_at?: string | null;
+  comment_hint?: string;
 }
 
 export default function Home() {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<RateReply | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [joinOpen, setJoinOpen] = useState(true);
+  const [top, setTop] = useState<Entry[]>([]);
+
+  useEffect(() => {
+    fetch("/api/leaderboard")
+      .then((r) => (r.ok ? r.json() : { entries: [] }))
+      .then((data) => setTop((data.entries ?? []).slice(0, 3)))
+      .catch(() => undefined);
+  }, []);
 
   async function onPick(file: File | undefined) {
     if (!file) return;
     setBusy(true);
     setReply(null);
+    setJoinOpen(true);
     try {
       const small = await shrinkPhotoInBrowser(file);
       const response = await fetch("/api/rate", {
@@ -35,14 +53,6 @@ export default function Home() {
       setBusy(false);
     }
   }
-
-  const medalName: Record<string, string> = {
-    diamond: "Diamond medal",
-    gold: "Gold medal",
-    silver: "Silver medal",
-    bronze: "Bronze medal",
-    bad_rock: "Bad rock",
-  };
 
   return (
     <main className="app">
@@ -88,15 +98,33 @@ export default function Home() {
               {reply.overall}
               <small> / 10</small>
             </div>
-            <div className={`medal-name medal-${reply.medal}`}>{medalName[reply.medal ?? ""] ?? reply.medal}</div>
+            <div className={`medal-name medal-${reply.medal}`}>{MEDAL_NAMES[reply.medal ?? ""] ?? reply.medal}</div>
           </div>
         </section>
+      )}
+      {reply?.status === "ok" && reply.qualifies && reply.claim_token && reply.rating_id && joinOpen && (
+        <JoinPanel
+          ratingId={reply.rating_id}
+          claimToken={reply.claim_token}
+          expiresAt={reply.claim_expires_at ?? null}
+          hint={reply.comment_hint ?? "Me find rock."}
+          onSkip={() => setJoinOpen(false)}
+        />
       )}
       {reply && reply.status !== "ok" && (
         <section className="slab center">
           <p className="error">{reply.message}</p>
         </section>
       )}
+      <section className="slab">
+        {top.length > 0 && <h2>Top rocks</h2>}
+        {top.map((entry) => (
+          <BoardRow key={entry.entry_id} entry={entry} />
+        ))}
+        <p className="after-rows">
+          <Link className="btn" href="/leaderboard">See the leaderboard</Link>
+        </p>
+      </section>
     </main>
   );
 }

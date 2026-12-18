@@ -4,6 +4,16 @@ The website and the Rating API, built with Claude Code and hosted on Vercel. The
 
 Read [ROCKARY-WEBSITE-SPEC.md](ROCKARY-WEBSITE-SPEC.md) together with [`../shared/ROCKARY-SHARED-SPEC.md`](../shared/ROCKARY-SHARED-SPEC.md).
 
+## Leaderboard
+
+- `POST /api/claim` and `GET /api/leaderboard` are the leaderboard routes; `/leaderboard` is the page. Run [`supabase/schema.sql`](supabase/schema.sql) again to add the `claim_rating` function (it checks the claim token and the top-100 rule and saves the entry in one step).
+- The rude-comment check uses `ASI_ONE_API_KEY` (same as the judge). If that call fails, the comment is let through; the character and length rules still apply.
+- Claims are limited to 5 per hour per IP.
+
+## Look
+
+The cave-wall styling lives in `app/globals.css` and `app/CaveBackdrop.tsx` (look only, no copy or behavior). Remove the `painted` class on `<html>` in `app/layout.tsx` for the plain look.
+
 Keep every API key (`ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `IMAGE_GEN_API_KEY`) in Vercel's environment variables, never in this repo.
 
 ## Before deploying a change

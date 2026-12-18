@@ -1,9 +1,10 @@
 // POST /api/rate logic: shared spec section 6. All I/O comes in through `deps`, so it can be tested.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { makeCompositeCard } from "./card";
+import { CLAIM_MINUTES, hashToken } from "./claim";
 import { fetchPhoto } from "./fetch-photo";
 import { JudgeTimeout, type RockBox, type Verdict } from "./judge";
 import { ERROR_MESSAGES, REJECT_MESSAGES, type ErrorCode, type RejectCode } from "./messages";
@@ -89,7 +90,20 @@ export interface RatingRow {
   comment_hint: string;
   card_path: string;
   card_kind: "ai" | "composite";
+  /** Set once the rating has joined the board. */
+  claimed?: boolean;
+  /** Only the hash of the claim token is stored, never the token. */
+  claim_token_hash?: string | null;
+  claim_expires_at?: string | null;
 }
+
+/** Where the top 100 stands: how many visible entries, and the 100th's score once the board is full. */
+export interface BoardCutoff {
+  count: number;
+  hundredth: number | null;
+}
+
+export const BOARD_SIZE = 100;
 
 export interface Store {
   /** Records a hit and returns false if the bucket already had `max` hits in the last hour. */
@@ -107,6 +121,9 @@ export interface Store {
   /** The uploaded photo, or null if it isn't there. */
   readUpload(id: string): Promise<Buffer | null>;
   deleteUpload(id: string): Promise<void>;
+  boardCutoff(): Promise<BoardCutoff>;
+  /** Gives an existing rating a fresh claim token (stores only its hash). */
+  issueClaim(ratingId: string, tokenHash: string, expiresAt: Date): Promise<void>;
 }
 
 /** Upload ids are UUIDs we made, so a caller can never name any other file in storage. */
@@ -182,7 +199,24 @@ function defaultHasJingle(medal: Medal): boolean {
   return existsSync(join(process.cwd(), "assets", "jingles", `jingle-${medal.replace("_", "-")}.mp3`));
 }
 
-function okReply(row: RatingRow, deps: Deps): RateResponse {
+interface ClaimOffer {
+  token: string;
+  hash: string;
+  expiresAt: Date;
+}
+
+/** A rating qualifies when it is not a bad rock, has not joined yet, and beats the 100th place (or the board has room). Shared spec section 7. */
+export function qualifies(row: RatingRow, cutoff: BoardCutoff | null): boolean {
+  if (!cutoff || row.medal === "bad_rock" || row.claimed) return false;
+  return cutoff.count < BOARD_SIZE || cutoff.hundredth === null || row.overall > cutoff.hundredth;
+}
+
+function newClaimOffer(): ClaimOffer {
+  const token = randomBytes(24).toString("base64url");
+  return { token, hash: hashToken(token), expiresAt: new Date(Date.now() + CLAIM_MINUTES * 60_000) };
+}
+
+function okReply(row: RatingRow, deps: Deps, offer: ClaimOffer | null): RateResponse {
   const hasJingle = deps.hasJingle ?? defaultHasJingle;
   const jingle =
     row.medal !== "bad_rock" && hasJingle(row.medal) ? `${deps.siteUrl}/jingles/jingle-${row.medal}.mp3` : null;
@@ -196,10 +230,9 @@ function okReply(row: RatingRow, deps: Deps): RateResponse {
     card_url: deps.store.cardUrl(row.card_path),
     audio_url: jingle,
     comment_hint: row.comment_hint,
-    // The leaderboard isn't open yet (claim endpoint comes next), so nothing qualifies.
-    qualifies: false,
-    claim_token: null,
-    claim_expires_at: null,
+    qualifies: offer !== null,
+    claim_token: offer?.token ?? null,
+    claim_expires_at: offer?.expiresAt.toISOString() ?? null,
   };
 }
 
@@ -296,7 +329,13 @@ async function rateTimed(
   const imageHash = createHash("sha256").update(upright).digest("hex");
   const existing = await deps.store.findRating(imageHash);
   t.mark("lookup");
-  if (existing) return okReply(existing, deps);
+  if (existing) return okReply(existing, deps, await offerFor(existing, deps));
+
+  // Look up the board while the AI works; the two don't need each other.
+  const cutoffRequest = deps.store.boardCutoff().catch((error) => {
+    deps.log?.(`board lookup failed: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  });
 
   // 2. Ask the AI, with the smaller copy.
   let verdict: Verdict;
@@ -322,7 +361,8 @@ async function rateTimed(
   const card = await makeCompositeCard(upright, verdict.rockBox, medal);
   t.mark("card");
   // 5-6. Store the card and save the row at the same time (two independent network calls), then reply.
-  const [stored, saved] = await Promise.allSettled([deps.store.uploadCard(cardPath, card), deps.store.insertRating({
+  const cutoff = await cutoffRequest;
+  const candidate: RatingRow = {
     id,
     image_hash: imageHash,
     source: req.source,
@@ -334,7 +374,11 @@ async function rateTimed(
     comment_hint: verdict.commentHint,
     card_path: cardPath,
     card_kind: "composite",
-  })]);
+  };
+  const offer = qualifies(candidate, cutoff) ? newClaimOffer() : null;
+  const [stored, saved] = await Promise.allSettled([deps.store.uploadCard(cardPath, card), deps.store.insertRating(
+    offer ? { ...candidate, claim_token_hash: offer.hash, claim_expires_at: offer.expiresAt.toISOString() } : candidate,
+  )]);
   t.mark("upload+save");
   if (stored.status === "rejected") {
     // Never leave a rating that points at a missing card: a repeat of this photo would show it forever.
@@ -342,5 +386,19 @@ async function rateTimed(
     throw stored.reason;
   }
   if (saved.status === "rejected") throw saved.reason;
-  return okReply(saved.value, deps);
+  // If the photo was rated at the same moment elsewhere, the stored row is the other one: its token is not ours.
+  return okReply(saved.value, deps, saved.value.id === id ? offer : await offerFor(saved.value, deps));
+}
+
+/** For a photo rated before: a fresh claim token if it still qualifies. A failure here never blocks the rating itself. */
+async function offerFor(row: RatingRow, deps: Deps): Promise<ClaimOffer | null> {
+  try {
+    if (!qualifies(row, await deps.store.boardCutoff())) return null;
+    const offer = newClaimOffer();
+    await deps.store.issueClaim(row.id, offer.hash, offer.expiresAt);
+    return offer;
+  } catch (error) {
+    deps.log?.(`claim offer failed: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
 }

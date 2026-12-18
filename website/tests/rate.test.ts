@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CARD_SIZE, makeCompositeCard, placeMedal } from "../lib/card";
 import { JudgeTimeout, type Verdict } from "../lib/judge";
-import { AI_LONGEST_SIDE, PHOTO_MAX_BYTES, rate, requestUpload, shrinkPhoto, type Deps, type RatingRow, type Store } from "../lib/rate";
+import { AI_LONGEST_SIDE, PHOTO_MAX_BYTES, rate, requestUpload, shrinkPhoto, type BoardCutoff, type Deps, type RatingRow, type Store } from "../lib/rate";
 
 async function photo(width = 800, height = 600, format: "jpeg" | "png" | "webp" = "jpeg"): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: { r: 120, g: 110, b: 100 } } })
@@ -52,6 +53,14 @@ class FakeStore implements Store {
   async logRejection(code: string) {
     this.rejections.push(code);
   }
+  cutoff: BoardCutoff = { count: 0, hundredth: null };
+  issued: Array<{ id: string; hash: string }> = [];
+  async boardCutoff() {
+    return this.cutoff;
+  }
+  async issueClaim(id: string, hash: string) {
+    this.issued.push({ id, hash });
+  }
   uploads = new Map<string, Buffer>();
   async createUpload(id: string) {
     return { url: `https://upload.test/${id}` };
@@ -98,14 +107,53 @@ describe("rate", () => {
       scores: { shape: 9.1, color: 8, size: 10, pattern: 7.6 },
       size_cm: 6.5,
       comment_hint: "Rock from beach. Me find.",
-      qualifies: false,
-      claim_token: null,
+      qualifies: true,
       audio_url: null,
     });
     if (r.status !== "ok") throw new Error();
+    // Only the hash of the token is stored, never the token itself.
+    expect(r.claim_token).toBeTruthy();
+    const saved = [...store.rows.values()][0];
+    expect(saved.claim_token_hash).toBe(createHash("sha256").update(r.claim_token!).digest("hex"));
+    expect(JSON.stringify(saved)).not.toContain(r.claim_token!);
     expect(r.card_url).toBe(`https://cdn.test/cards/${r.rating_id}.jpg`);
     const card = await sharp(store.cards.get(`${r.rating_id}.jpg`)!).metadata();
     expect([card.width, card.height, card.format]).toEqual([CARD_SIZE, CARD_SIZE, "jpeg"]);
+  });
+
+  it("does not offer a claim to a bad rock", async () => {
+    const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps({ ...ROCK, shape: 1, color: 1, pattern: 1 }));
+    expect(r).toMatchObject({ status: "ok", medal: "bad_rock", qualifies: false, claim_token: null });
+  });
+
+  it("offers a claim only to a rock that beats the 100th place once the board is full", async () => {
+    store.cutoff = { count: 100, hundredth: 9.0 };
+    const low = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    expect(low).toMatchObject({ overall: 8.7, qualifies: false, claim_token: null });
+    store.rows.clear();
+    store.cutoff = { count: 100, hundredth: 8.6 };
+    const high = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    expect(high).toMatchObject({ qualifies: true });
+  });
+
+  it("gives a repeat of an unclaimed photo a fresh token, and none once it joined", async () => {
+    const first = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    const again = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    if (first.status !== "ok" || again.status !== "ok") throw new Error();
+    expect(again.claim_token).toBeTruthy();
+    expect(again.claim_token).not.toBe(first.claim_token);
+    expect(store.issued).toHaveLength(1);
+    [...store.rows.values()][0].claimed = true;
+    const joined = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    expect(joined).toMatchObject({ qualifies: false, claim_token: null });
+  });
+
+  it("still rates when the board lookup fails", async () => {
+    store.boardCutoff = async () => {
+      throw new Error("db down");
+    };
+    const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    expect(r).toMatchObject({ status: "ok", qualifies: false, claim_token: null });
   });
 
   it("shows the AI a smaller copy than the card uses", async () => {
@@ -139,7 +187,8 @@ describe("rate", () => {
     const b = await body();
     const first = await rate({ body: b, source: "web", clientKey: "ip" }, deps());
     const second = await rate({ body: b, source: "asi1", clientKey: "ip" }, deps());
-    expect(second).toEqual(first);
+    // Same result, except a repeat gets a fresh claim token (shared spec section 6).
+    expect({ ...second, claim_token: null, claim_expires_at: null }).toEqual({ ...first, claim_token: null, claim_expires_at: null });
     expect(judgeCalls).toBe(1);
   });
 
@@ -158,7 +207,8 @@ describe("rate", () => {
     expect(tagged.equals(plain)).toBe(false);
     const first = await rate({ body: { image_base64: plain.toString("base64") }, source: "web", clientKey: "ip" }, deps());
     const second = await rate({ body: { image_base64: tagged.toString("base64") }, source: "web", clientKey: "ip" }, deps());
-    expect(second).toEqual(first);
+    // Same result, except a repeat gets a fresh claim token (shared spec section 6).
+    expect({ ...second, claim_token: null, claim_expires_at: null }).toEqual({ ...first, claim_token: null, claim_expires_at: null });
     expect(judgeCalls).toBe(1);
   });
 
