@@ -30,7 +30,7 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/leaderboard")
       .then((r) => (r.ok ? r.json() : { entries: [] }))
-      .then((data) => setTop((data.entries ?? []).slice(0, 3)))
+      .then((data) => setTop((data.entries ?? []).slice(0, 10)))
       .catch(() => undefined);
   }, []);
 
@@ -117,12 +117,12 @@ export default function Home() {
         </section>
       )}
       <section className="slab">
-        {top.length > 0 && <h2>Top rocks</h2>}
+        {top.length > 0 && <h2>Top 10</h2>}
         {top.map((entry) => (
           <BoardRow key={entry.entry_id} entry={entry} />
         ))}
         <p className="after-rows">
-          <Link className="btn" href="/leaderboard">See the leaderboard</Link>
+          <Link className="btn main wide" href="/leaderboard">See the top 100</Link>
         </p>
       </section>
     </main>

@@ -222,3 +222,7 @@ html.painted .thumb { filter: url(#edge); }
   .row { grid-template-columns: 28px 52px 1fr auto; gap: 8px; }
   .thumb { width: 52px; height: 52px; }
 }
+
+/* Full-width button under the top 10 */
+a.btn { display: inline-block; text-decoration: none; }
+.btn.wide { display: block; width: 100%; text-align: center; font-size: 19px; padding: 14px 16px; }
