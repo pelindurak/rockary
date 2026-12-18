@@ -1,6 +1,7 @@
 // POST /api/rate: shared spec section 6.
 import { createHash } from "node:crypto";
 import { isAgent } from "@/lib/agent-auth";
+import { parseHosts } from "@/lib/fetch-photo";
 import { judgeWithAsiOne } from "@/lib/judge";
 import { ERROR_STATUS } from "@/lib/messages";
 import { errorReply, rate, type RateResponse } from "@/lib/rate";
@@ -35,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const result = await rate(
       { body, source: isAgent(request) ? "asi1" : "web", clientKey: clientKey(request) },
-      { store: supabaseStore, judge: judgeWithAsiOne, siteUrl: siteUrl(request), log: console.log },
+      { store: supabaseStore, judge: judgeWithAsiOne, siteUrl: siteUrl(request), log: console.log, photoHosts: parseHosts(process.env.PHOTO_HOSTS) },
     );
     return reply(result);
   } catch (error) {

@@ -45,12 +45,24 @@ def _web_link(resource):
     return None
 
 
+def _first_resource(item: ResourceContent):
+    resources = item.resource if isinstance(item.resource, list) else [item.resource]
+    return resources[0]
+
+
+def _photo_link(item: ResourceContent):
+    """The photo's web link if it has one, else None. Never raises."""
+    try:
+        return _web_link(_first_resource(item))
+    except Exception:
+        return None
+
+
 def _image_fetcher(ctx: Context, item: ResourceContent):
     """Return a blocking function that downloads the attached photo."""
 
     def fetch():
-        resources = item.resource if isinstance(item.resource, list) else [item.resource]
-        url = _web_link(resources[0])
+        url = _photo_link(item)
         if url:
             return rockary.download_url(url)
         storage = ExternalStorage(identity=ctx.agent.identity, storage_url=STORAGE_URL)
@@ -85,6 +97,7 @@ async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage):
         sender,
         text,
         fetch_image=_image_fetcher(ctx, photo) if photo else None,
+        photo_url=_photo_link(photo) if photo else None,
         log=ctx.logger.info,
     )
     await ctx.send(sender, _message(TextContent(type="text", text=reply)))

@@ -133,7 +133,12 @@ Request:
 { "image_base64": "<base64, no data: prefix>", "mime_type": "image/jpeg" }
 ```
 - Accept `image/jpeg`, `image/png`, `image/webp`. Max 8 MB decoded.
-- A request body over about 4.5 MB is rejected by Vercel, and base64 adds a third. So photos up to about 3.2 MB go in `image_base64`. Bigger ones (agent only) are uploaded first, see `POST /api/upload-url` below, and sent as `{ "image_path": "<id>", "mime_type": "image/jpeg" }`. The website shrinks photos in the browser instead (website spec 3.2), so it always uses `image_base64`.
+- A request body over about 4.5 MB is rejected by Vercel, and base64 adds a third. So the agent sends the photo one of three ways, fastest first:
+  1. `{ "image_url": "https://..." }`: the server downloads the photo itself from the link ASI:One gave the agent. The photo never passes through the agent. **Agent only, and only for hosts in the `PHOTO_HOSTS` list** (below). For any other link the reply is `bad_image`, and the agent falls back to 2 or 3.
+  2. `{ "image_base64", "mime_type" }` for photos up to about 3.2 MB.
+  3. Bigger photos are uploaded first, see `POST /api/upload-url` below, and sent as `{ "image_path": "<id>", "mime_type": "image/jpeg" }`.
+  The website shrinks photos in the browser instead (website spec 3.2), so it always uses `image_base64`.
+- **`image_url` safety rules.** The link comes from a chat message, so the server never trusts it. It fetches only plain `https` links on the standard port with no login in them, only from a host on the `PHOTO_HOSTS` list (an entry also allows its subdomains), follows no redirects, stops after 5 seconds, and refuses anything over 8 MB. With `PHOTO_HOSTS` empty, `image_url` is always refused. The agent logs `Rockary photo host: <host>` (the host only, never the full link) so the list can be filled in.
 - The server shrinks every photo once to an upright JPEG of about 800 KB (longest side up to 1600 px). The image hash (above) and the card use that copy. The AI gets a smaller copy of it, longest side 1024 px, because fewer image tokens make the call faster and cheaper.
 - The server logs one line per rating with the milliseconds spent in each step (`rate timing ms {...}`). It holds no photo data or IDs.
 
@@ -190,6 +195,7 @@ Needs `X-Agent-Key`. Without it the reply is 401. Returns a one-time URL for a p
 - `image_path` is accepted only from the agent, and only as a UUID made here, so nobody can name any other file in storage.
 - The server deletes the upload as soon as it has read it, whether the rating then succeeds or not. The bucket is private, limited to 8 MB, and takes only JPEG, PNG and WebP.
 - It counts toward the agent cap in section 12.
+- The agent uses this only when the `image_url` way above is refused or the photo has no web link.
 
 ### POST /api/claim
 

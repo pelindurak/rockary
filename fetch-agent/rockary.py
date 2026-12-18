@@ -13,6 +13,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 STATE_TTL_SECONDS = 30 * 60
@@ -165,16 +166,16 @@ def allow_photo(storage, sender, now=None):
     return True
 
 
-async def _rate(storage, sender, fetch_image, api, log=print, upload=put_upload):
-    started = time.monotonic()
-    steps = {}
+def _host(url):
+    """Just the host of a link, safe to log (no path or query)."""
+    try:
+        return urllib.parse.urlsplit(url).hostname or "?"
+    except ValueError:
+        return "?"
 
-    def lap(name):
-        now = time.monotonic()
-        steps[name] = round((now - lap.last) * 1000)
-        lap.last = now
 
-    lap.last = started
+async def _rate_by_download(fetch_image, api, upload, log, lap):
+    """Download the photo here, then send it inline or via an upload. Returns the API reply, or a text to send back."""
     try:
         image = await asyncio.to_thread(fetch_image)
         lap("download")
@@ -205,6 +206,35 @@ async def _rate(storage, sender, fetch_image, api, log=print, upload=put_upload)
 
     reply = await asyncio.to_thread(api, "/rate", body)
     lap("rate")
+    return reply
+
+
+async def _rate(storage, sender, fetch_image, api, log=print, upload=put_upload, photo_url=None):
+    started = time.monotonic()
+    steps = {}
+
+    def lap(name):
+        now = time.monotonic()
+        steps[name] = round((now - lap.last) * 1000)
+        lap.last = now
+
+    lap.last = started
+
+    reply = None
+    if photo_url:
+        # Fast path: hand the server the photo's link, so the photo never passes through this agent.
+        # The server only accepts links from hosts it trusts; for any other it says bad_image.
+        log(f"Rockary photo host: {_host(photo_url)}")
+        reply = await asyncio.to_thread(api, "/rate", {"image_url": photo_url})
+        lap("rate_by_link")
+        if reply.get("status") == "error" and reply.get("error_code") == "bad_image":
+            reply = None  # Not allowed or not fetchable from there: use the slower way below.
+    if reply is None:
+        outcome = await _rate_by_download(fetch_image, api, upload, log, lap)
+        if isinstance(outcome, str):
+            return outcome
+        reply = outcome
+
     # Step times only (no photo or sender), to find what is slow.
     log(f"Rockary timing ms {steps}")
     if reply["status"] == "rejected":
@@ -275,7 +305,15 @@ async def _converse(storage, sender, text, state, api):
 
 
 async def handle(
-    storage, sender, text, fetch_image=None, api=post_api, sla_seconds=None, log=print, upload=put_upload
+    storage,
+    sender,
+    text,
+    fetch_image=None,
+    api=post_api,
+    sla_seconds=None,
+    log=print,
+    upload=put_upload,
+    photo_url=None,
 ):
     """
     Return the reply to one user turn. `fetch_image` is a blocking function that
@@ -288,7 +326,7 @@ async def handle(
         storage.remove(f"state:{sender}")
         if not allow_photo(storage, sender):
             return RATE_LIMIT_TEXT
-        job = _rate(storage, sender, fetch_image, api, log, upload)
+        job = _rate(storage, sender, fetch_image, api, log, upload, photo_url)
         timeout_text = TIMEOUT_TEXT
     else:
         job = _converse(storage, sender, clean_text(text), load_state(storage, sender), api)

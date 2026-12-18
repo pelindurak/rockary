@@ -38,6 +38,8 @@ class FakeApi:
         self.calls.append((path, body))
         time.sleep(self.delay)
         reply = {"/rate": self.rate, "/upload-url": self.slot}.get(path, self.claim)
+        if isinstance(reply, list):  # a different answer for each call, in order
+            reply = reply.pop(0)
         if isinstance(reply, Exception):
             raise reply
         return reply
@@ -48,12 +50,25 @@ class RockaryTest(unittest.TestCase):
         self.storage = Storage()
         self.api = FakeApi()
         self.uploads = []
+        self.fetches = 0
+        self.logs = []
 
     def say(self, text="", photo=None, **kwargs):
-        fetch = (lambda: photo) if photo is not None else None
+        def fetch_photo():
+            self.fetches += 1
+            return photo
+
+        fetch = fetch_photo if photo is not None else None
         return asyncio.run(
             rockary.handle(
-                self.storage, "user", text, fetch, api=self.api, upload=self.fake_upload, **kwargs
+                self.storage,
+                "user",
+                text,
+                fetch,
+                api=self.api,
+                upload=self.fake_upload,
+                log=self.logs.append,
+                **kwargs,
             )
         )
 
@@ -121,6 +136,52 @@ class RockaryTest(unittest.TestCase):
 
         self.fake_upload = broken
         self.assertEqual(self.say(photo=JPEG + b"0" * rockary.INLINE_MAX_BYTES), rockary.SERVER_TEXT)
+
+    LINK = "https://photos.example.test/path/p.jpg?token=secret"
+
+    def test_photo_link_is_rated_by_the_server_without_downloading_it_here(self):
+        reply = self.say(photo=JPEG, photo_url=self.LINK)
+        self.assertIn("Rockary score: 8.7 / 10", reply)
+        self.assertEqual(self.api.calls, [("/rate", {"image_url": self.LINK})])
+        self.assertEqual(self.fetches, 0)
+        self.assertEqual(self.uploads, [])
+
+    def test_only_the_host_of_the_link_is_logged(self):
+        self.say(photo=JPEG, photo_url=self.LINK)
+        text = "\n".join(self.logs)
+        self.assertIn("photos.example.test", text)
+        self.assertNotIn("secret", text)
+        self.assertNotIn("/path/", text)
+
+    def test_link_the_server_refuses_falls_back_to_downloading_here(self):
+        refused = {"status": "error", "error_code": "bad_image", "message": "Use a JPG."}
+        self.api.rate = [refused, RATED]
+        reply = self.say(photo=JPEG, photo_url=self.LINK)
+        self.assertIn("Rockary score: 8.7 / 10", reply)
+        self.assertEqual(self.api.calls[0][1], {"image_url": self.LINK})
+        self.assertIn("image_base64", self.api.calls[1][1])
+        self.assertEqual(self.fetches, 1)
+
+    def test_big_photo_falls_back_to_the_upload_path_after_a_refused_link(self):
+        refused = {"status": "error", "error_code": "bad_image", "message": "Use a JPG."}
+        self.api.rate = [refused, RATED]
+        self.say(photo=JPEG + b"0" * rockary.INLINE_MAX_BYTES, photo_url=self.LINK)
+        self.assertEqual([path for path, _ in self.api.calls], ["/rate", "/upload-url", "/rate"])
+        self.assertEqual(len(self.uploads), 1)
+
+    def test_other_errors_on_the_link_path_are_shown_not_retried(self):
+        limited = {"status": "error", "error_code": "rate_limited", "message": "Too many rocks for now."}
+        self.api.rate = limited
+        self.assertEqual(self.say(photo=JPEG, photo_url=self.LINK), "Rockary: Too many rocks for now.")
+        self.assertEqual(self.fetches, 0)
+        self.assertEqual(len(self.api.calls), 1)
+
+    def test_rejection_on_the_link_path_is_not_retried(self):
+        self.api.rate = {"status": "rejected", "message": "Not a rock."}
+        self.assertEqual(
+            self.say(photo=JPEG, photo_url=self.LINK), "Rockary: Not a rock. Send another photo to try again."
+        )
+        self.assertEqual(self.fetches, 0)
 
     def test_photo_over_the_size_cap(self):
         self.assertEqual(self.say(photo=JPEG + b"0" * rockary.MAX_IMAGE_BYTES), rockary.TOO_BIG_TEXT)

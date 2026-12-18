@@ -74,7 +74,8 @@ Keep `.env` in `.gitignore`. Never print key values in logs.
   2. Otherwise it's an Agentverse storage asset. Download it with `ExternalStorage` using the agent's identity (hosted) or `AGENTVERSE_API_KEY` (mailbox), and `resource_id`. The result has base64 `contents` and a `mime_type`.
 - `resource` can be a single item or a list. Use the first image.
 - The agent does not resize photos; the server does.
-  - Up to 3.2 MB: send it to `/rate` as `{ "image_base64", "mime_type" }`.
+  - **If the photo has a web link, try it first:** send `/rate` `{ "image_url" }` and let the server download it, so the photo never passes through the agent. Log only the link's host (`Rockary photo host: ...`), never the full link. If the reply is a `bad_image` error (the host isn't trusted yet, or the link can't be fetched), carry on with the download below. Any other reply (a rating, a rejection, a rate limit, a timeout) is shown as it is, with no retry.
+  - Otherwise, up to 3.2 MB: send it to `/rate` as `{ "image_base64", "mime_type" }`.
   - Over 3.2 MB (up to 8 MB): call `POST /api/upload-url` (shared spec section 6), `PUT` the raw bytes to the returned `upload_url`, then send `/rate` `{ "image_path", "mime_type" }`. If the upload link is refused, reply with its message. If the upload fails, reply with the generic server error.
   - Over 8 MB: reply "That photo is too big. Send one under 8 MB."
 - If the image can't be read, reply with the `bad_image` message from the shared spec.

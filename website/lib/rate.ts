@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { makeCompositeCard } from "./card";
+import { fetchPhoto } from "./fetch-photo";
 import { JudgeTimeout, type RockBox, type Verdict } from "./judge";
 import { ERROR_MESSAGES, REJECT_MESSAGES, type ErrorCode, type RejectCode } from "./messages";
 import { score, type Medal, type Scores } from "./scoring";
@@ -119,6 +120,10 @@ export interface Deps {
   hasJingle?: (medal: Medal) => boolean;
   /** Receives one line of step timings per rating. */
   log?: (line: string) => void;
+  /** Hosts the server may download `image_url` photos from (agent only). Empty means none. */
+  photoHosts?: string[];
+  /** Downloads a photo from a link. Defaults to the real, restricted download; tests swap it. */
+  fetchPhoto?: (url: unknown, hosts: string[], maxBytes: number) => Promise<Buffer | null>;
 }
 
 export interface RateRequest {
@@ -229,6 +234,15 @@ async function readUploadedImage(
   return sniffMime(data) ? data : null;
 }
 
+/** The photo at `image_url` (agent only, hosts on the allowlist only), or null. */
+async function readLinkedImage(body: unknown, source: Source, deps: Deps): Promise<Buffer | null> {
+  if (source !== "asi1") return null;
+  const download = deps.fetchPhoto ?? ((url, hosts, max) => fetchPhoto(url, hosts, max));
+  const data = await download((body as Record<string, unknown>).image_url, deps.photoHosts ?? [], MAX_IMAGE_BYTES);
+  if (!data || data.length === 0 || data.length > MAX_IMAGE_BYTES) return null;
+  return sniffMime(data) ? data : null;
+}
+
 export async function rate(req: RateRequest, deps: Deps): Promise<RateResponse> {
   const timer = stepTimer();
   const cleanup: Promise<unknown>[] = [];
@@ -246,8 +260,11 @@ async function rateTimed(
   t: Timer,
   cleanup: Promise<unknown>[],
 ): Promise<RateResponse> {
-  const isUpload = !!req.body && typeof req.body === "object" && "image_path" in (req.body as object);
-  const original = isUpload ? await readUploadedImage(req.body, req.source, deps.store, cleanup) : readImage(req.body);
+  const has = (key: string) => !!req.body && typeof req.body === "object" && key in (req.body as object);
+  let original: Buffer | null;
+  if (has("image_url")) original = await readLinkedImage(req.body, req.source, deps);
+  else if (has("image_path")) original = await readUploadedImage(req.body, req.source, deps.store, cleanup);
+  else original = readImage(req.body);
   t.mark("read");
   if (!original) return errorReply("bad_image");
 

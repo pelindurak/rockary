@@ -289,3 +289,50 @@ describe("big photos uploaded by the agent", () => {
     expect(await rate({ body: { image_path: ID }, source: "asi1", clientKey: "x" }, deps())).toMatchObject({ error_code: "bad_image" });
   });
 });
+
+describe("photos fetched from a link by the agent", () => {
+  const LINK = "https://photos.example.com/a.jpg";
+
+  it("rates a photo downloaded from image_url, passing the allowed hosts along", async () => {
+    const seen: { hosts?: string[]; url?: unknown } = {};
+    const bytes = await photo();
+    const fetchPhoto = async (url: unknown, hosts: string[]) => {
+      seen.url = url;
+      seen.hosts = hosts;
+      return bytes;
+    };
+    const r = await rate(
+      { body: { image_url: LINK }, source: "asi1", clientKey: "x" },
+      deps(ROCK, { fetchPhoto, photoHosts: ["photos.example.com"] }),
+    );
+    expect(r.status).toBe("ok");
+    expect(seen).toEqual({ url: LINK, hosts: ["photos.example.com"] });
+  });
+
+  it("refuses image_url from the website without fetching anything", async () => {
+    let calls = 0;
+    const fetchPhoto = async () => {
+      calls++;
+      return await photo();
+    };
+    const r = await rate({ body: { image_url: LINK }, source: "web", clientKey: "ip" }, deps(ROCK, { fetchPhoto, photoHosts: ["photos.example.com"] }));
+    expect(r).toMatchObject({ status: "error", error_code: "bad_image" });
+    expect(calls).toBe(0);
+  });
+
+  it("says bad_image when the link can't be fetched or isn't an image", async () => {
+    for (const result of [null, Buffer.from("not an image")]) {
+      const r = await rate(
+        { body: { image_url: LINK }, source: "asi1", clientKey: "x" },
+        deps(ROCK, { fetchPhoto: async () => result, photoHosts: ["photos.example.com"] }),
+      );
+      expect(r).toMatchObject({ status: "error", error_code: "bad_image" });
+    }
+    expect(judgeCalls).toBe(0);
+  });
+
+  it("does not use up the rate limit when the link is refused", async () => {
+    await rate({ body: { image_url: LINK }, source: "asi1", clientKey: "x" }, deps(ROCK, { fetchPhoto: async () => null }));
+    expect(store.hits.get("agent") ?? 0).toBe(0);
+  });
+});
