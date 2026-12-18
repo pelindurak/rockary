@@ -117,6 +117,7 @@ class RockaryTest(unittest.TestCase):
         self.assertEqual(self.step(), "name")
         # A rock on the board is announced, and the card for name and comment comes with the reply.
         self.assertIn("Your rock is #12 on the Rockary leaderboard!", reply)
+        self.assertIn("(https://rockary.vercel.app/leaderboard)", reply)
         self.assertIsNotNone(reply.card)
 
     def test_rock_on_board_without_edit_token_gets_no_card(self):

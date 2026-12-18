@@ -279,6 +279,7 @@ def _number(value):
 
 
 BOARD_SIZE = 100
+LEADERBOARD_URL = "https://rockary.vercel.app/leaderboard"
 
 
 def asks_for_name(reply):
@@ -320,6 +321,7 @@ def format_result(reply):
     if reply.get("on_board"):
         rank = reply.get("rank")
         text += f"\n\nYour rock is #{rank} on the Rockary leaderboard!" if rank else "\n\nYour rock is on the Rockary leaderboard!"
+        text += f"\n[See the leaderboard]({LEADERBOARD_URL})"
         if asks_for_name(reply):
             text += '\nTo add your name, just send 3 letters (like ROK), or "skip". If a card opens, you can fill it in instead.'
     return text
