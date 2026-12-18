@@ -15,6 +15,8 @@ The agent does NOT rate rocks itself and holds no rating logic. It:
 
 All scores, medals, card images, rejection texts and name/comment checks come from the API. Show the API's `message` texts exactly as sent. Never write your own.
 
+The one exception is casual chat (section 7A): the agent may answer free text itself, in a stone-collector voice, through asi1-mini. That never touches scores or rankings.
+
 ---
 
 ## 2. Starting point
@@ -46,6 +48,9 @@ All scores, medals, card images, rejection texts and name/comment checks come fr
 | `NEXT_PUBLIC_FETCH_HANDLE` | The ASI:One handle (for example `rockary`) |
 | `AGENT_SLA_SECONDS` | `15` |
 | `LLM_TIMEOUT_SECONDS` | `12` (used for the Rating API call) |
+| `ASI_ONE_API_KEY` | Key for asi1-mini chat replies (7A). Optional: without it the agent sends the fixed intro |
+| `CHAT_TIMEOUT_SECONDS` | `8` (asi1-mini chat call; must stay under `AGENT_SLA_SECONDS`) |
+| `ASI_ONE_MODEL` | Optional. Defaults to `asi1-mini` |
 | `ROCKARY_API_URL` | For example `https://<site>/api` |
 | `ROCKARY_SITE_URL` | For example `https://<site>` |
 | `AGENT_KEY` | Same value as the backend's `AGENT_KEY`, sent as `X-Agent-Key` |
@@ -89,6 +94,20 @@ Keep state per sender in agent storage: `{ step, rating_id, claim_token, comment
 Note: ASI:One may add extra context around the user's text. When reading a name or comment, use the user's own message text, trimmed. If it's unclear, ask again; don't guess.
 
 ### A. Text with no photo, and no pending step
+Send the user's text to asi1-mini (`POST https://api.asi1.ai/v1/chat/completions`, model `asi1-mini`) with a system prompt (`CHAT_PROMPT` in `rockary.py`) that makes the agent a friendly stone collector. Return the model's reply. This covers "hi", small talk and questions like "how does this work?".
+
+The prompt explains the flow in natural language so the model can answer questions about it:
+- Send a photo of one rock; Rockary rates shape, color, size and pattern out of 10.
+- Great rocks earn a medal.
+- Rocks that score well can join the public leaderboard on the Rockary website with 3-letter initials and a short note. The website shows each rock's card and the top 100.
+- Photos must show a real rock, in focus, with no faces.
+
+Rules for the chat call:
+- Replies are 1-3 short sentences, plain text, and gently invite a rock photo.
+- Never invent scores or rankings. Unrelated questions get a short steer back to rocks.
+- Send only the user's message text (max 500 characters). No sender ID or other personal data.
+- Fall back to the fixed intro below if the key is missing, the call fails or times out, or the text is empty.
+
 ```
 I'm Rockary. Send me a photo of a rock and I'll rate its shape, color, size and pattern out of 10. Great rocks earn a medal.
 ```
@@ -187,7 +206,7 @@ At most 10 photos per hour per sender. Over the limit: "Rockary: Too many rocks 
 
 Use a fake Rating API for unit tests, and the real one for the smoke test.
 
-1. Text only → intro message (A).
+1. Text only → stone-collector reply from asi1-mini (A). If asi1-mini fails or the text is empty → intro message.
 2. Rock photo → result with card, score and medal, under 15 s.
 3. Non-rock, face and blurry photos → the right rejection text.
 4. Rating API down → error text, no hang.
@@ -196,7 +215,7 @@ Use a fake Rating API for unit tests, and the real one for the smoke test.
 7. Invalid name ("ab", "1234") → asks again. A blocked name → server message, back to the name step.
 8. Comment too long → server message, stays on the comment step.
 9. "skip" at each step.
-10. Waiting 31 minutes, then sending a name → treated as new text (intro), not a claim.
+10. Waiting 31 minutes, then sending a name → treated as new text (chat reply or intro), not a claim.
 11. A new photo in the middle of the name step → starts over.
 12. Telemetry ping fires, and doesn't block the reply.
 

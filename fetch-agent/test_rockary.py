@@ -52,6 +52,8 @@ class RockaryTest(unittest.TestCase):
         self.uploads = []
         self.fetches = 0
         self.logs = []
+        self.chats = []
+        self.chat_reply = None
 
     def say(self, text="", photo=None, **kwargs):
         def fetch_photo():
@@ -68,9 +70,13 @@ class RockaryTest(unittest.TestCase):
                 api=self.api,
                 upload=self.fake_upload,
                 log=self.logs.append,
-                **kwargs,
+                **{"llm": self.llm, **kwargs},
             )
         )
+
+    def llm(self, text):
+        self.chats.append(text)
+        return self.chat_reply
 
     def fake_upload(self, url, data, mime_type):
         self.uploads.append((url, len(data), mime_type))
@@ -81,6 +87,21 @@ class RockaryTest(unittest.TestCase):
 
     def test_text_only_gives_intro(self):
         self.assertEqual(self.say("hello"), rockary.INTRO)
+
+    def test_casual_text_uses_the_collector_reply(self):
+        self.chat_reply = "Ah, hello friend. Got a rock for me?"
+        self.assertEqual(self.say("hi"), self.chat_reply)
+        self.assertEqual(self.chats, ["hi"])
+
+    def test_chat_failure_falls_back_to_intro(self):
+        def boom(text):
+            raise OSError("down")
+
+        self.assertEqual(self.say("how does this work?", llm=boom), rockary.INTRO)
+
+    def test_empty_text_skips_the_model(self):
+        self.say("")
+        self.assertEqual(self.chats, [])
 
     def test_photo_gives_score_medal_and_card(self):
         reply = self.say(photo=JPEG)

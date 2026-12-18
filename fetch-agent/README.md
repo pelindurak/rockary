@@ -16,6 +16,8 @@ Attach a photo of your rock and send a message like:
 - Rate this stone
 - Rate my pebble
 
+Not sure how it works? Just say hi or ask. Rockary chats like a friendly stone collector and can explain the rating, the medals and the leaderboard.
+
 ## Tips for a great photo
 
 - Use good light and a plain background.
