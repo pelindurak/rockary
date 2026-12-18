@@ -313,7 +313,7 @@ Variants:
 
 **rejections**: id, reject_code, source, created_at
 
-**Storage:** `cards/` (public), in Supabase Storage. The medal PNGs and jingles are static files shipped with the website. Originals are not stored long term. Big photos from the agent wait in the private `uploads` bucket only until the server reads them, then are deleted.
+**Storage:** `cards/` (public), in Supabase Storage. Cards are public on purpose: ASI:One and the leaderboard show them by link. The medal PNGs and jingles are static files shipped with the website. Originals are not stored long term. Big photos from the agent wait in the private `uploads` bucket only until the server reads them, then are deleted.
 
 **rate_hits:** the rate-limit log. The `rate_allow` database function counts the last hour and records a hit in one call, and now and then deletes rows older than 2 hours so the table stays small. Cards made before the JPEG change are still `.png` files; each rating stores its own `card_path`.
 
