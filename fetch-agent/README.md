@@ -27,7 +27,7 @@ Not sure how it works? Just say hi or ask. Rockary chats like a friendly stone c
 
 ## Website and leaderboard
 
-Coming soon.
+See the top 100 rocks and rate rocks on the website: https://rockary.vercel.app
 
 ## Privacy
 
