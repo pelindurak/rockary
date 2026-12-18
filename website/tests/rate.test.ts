@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CARD_SIZE, makeCompositeCard, placeMedal } from "../lib/card";
 import { JudgeTimeout, type Verdict } from "../lib/judge";
-import { AI_LONGEST_SIDE, PHOTO_MAX_BYTES, rate, requestUpload, shrinkPhoto, type BoardCutoff, type Deps, type RatingRow, type Store } from "../lib/rate";
+import { AI_LONGEST_SIDE, PHOTO_MAX_BYTES, rate, requestUpload, shrinkPhoto, type BoardResult, type Deps, type RatingRow, type Store } from "../lib/rate";
 
 async function photo(width = 800, height = 600, format: "jpeg" | "png" | "webp" = "jpeg"): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: { r: 120, g: 110, b: 100 } } })
@@ -53,13 +53,12 @@ class FakeStore implements Store {
   async logRejection(code: string) {
     this.rejections.push(code);
   }
-  cutoff: BoardCutoff = { count: 0, hundredth: null };
-  issued: Array<{ id: string; hash: string }> = [];
-  async boardCutoff() {
-    return this.cutoff;
-  }
-  async issueClaim(id: string, hash: string) {
-    this.issued.push({ id, hash });
+  /** What the board says for the next rating; a real board decides in SQL (board_offer in schema.sql). */
+  board: BoardResult = { onBoard: true, entryId: "e1", rank: 12, tokenIssued: true };
+  offers: Array<{ id: string; hash: string }> = [];
+  async boardOffer(id: string, hash: string) {
+    this.offers.push({ id, hash });
+    return this.board;
   }
   uploads = new Map<string, Buffer>();
   async createUpload(id: string) {
@@ -107,53 +106,55 @@ describe("rate", () => {
       scores: { shape: 9.1, color: 8, size: 10, pattern: 7.6 },
       size_cm: 6.5,
       comment_hint: "Rock from beach. Me find.",
-      qualifies: true,
+      on_board: true,
+      rank: 12,
+      entry_id: "e1",
       audio_url: null,
     });
     if (r.status !== "ok") throw new Error();
-    // Only the hash of the token is stored, never the token itself.
-    expect(r.claim_token).toBeTruthy();
-    const saved = [...store.rows.values()][0];
-    expect(saved.claim_token_hash).toBe(createHash("sha256").update(r.claim_token!).digest("hex"));
-    expect(JSON.stringify(saved)).not.toContain(r.claim_token!);
+    // The server stores only the hash of the edit token, never the token.
+    expect(r.edit_token).toBeTruthy();
+    expect(store.offers).toEqual([{ id: r.rating_id, hash: createHash("sha256").update(r.edit_token!).digest("hex") }]);
+    expect(JSON.stringify([...store.rows.values()])).not.toContain(r.edit_token!);
     expect(r.card_url).toBe(`https://cdn.test/cards/${r.rating_id}.jpg`);
     const card = await sharp(store.cards.get(`${r.rating_id}.jpg`)!).metadata();
     expect([card.width, card.height, card.format]).toEqual([CARD_SIZE, CARD_SIZE, "jpeg"]);
   });
 
-  it("does not offer a claim to a bad rock", async () => {
+  it("never puts a bad rock on the board", async () => {
     const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps({ ...ROCK, shape: 1, color: 1, pattern: 1 }));
-    expect(r).toMatchObject({ status: "ok", medal: "bad_rock", qualifies: false, claim_token: null });
+    expect(r).toMatchObject({ status: "ok", medal: "bad_rock", on_board: false, rank: null, edit_token: null });
+    expect(store.offers).toHaveLength(0);
   });
 
-  it("offers a claim only to a rock that beats the 100th place once the board is full", async () => {
-    store.cutoff = { count: 100, hundredth: 9.0 };
-    const low = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
-    expect(low).toMatchObject({ overall: 8.7, qualifies: false, claim_token: null });
-    store.rows.clear();
-    store.cutoff = { count: 100, hundredth: 8.6 };
-    const high = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
-    expect(high).toMatchObject({ qualifies: true });
+  it("reports a rock the board turned down as not on the board", async () => {
+    store.board = { onBoard: false, entryId: null, rank: null, tokenIssued: false };
+    const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    expect(r).toMatchObject({ status: "ok", on_board: false, rank: null, entry_id: null, edit_token: null });
   });
 
-  it("gives a repeat of an unclaimed photo a fresh token, and none once it joined", async () => {
+  it("sends no edit token once the entry has a real name", async () => {
+    store.board = { onBoard: true, entryId: "e1", rank: 3, tokenIssued: false };
+    const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    expect(r).toMatchObject({ on_board: true, rank: 3, edit_token: null, edit_expires_at: null });
+  });
+
+  it("checks the board again for a repeat photo, with a fresh edit token", async () => {
     const first = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
     const again = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
     if (first.status !== "ok" || again.status !== "ok") throw new Error();
-    expect(again.claim_token).toBeTruthy();
-    expect(again.claim_token).not.toBe(first.claim_token);
-    expect(store.issued).toHaveLength(1);
-    [...store.rows.values()][0].claimed = true;
-    const joined = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
-    expect(joined).toMatchObject({ qualifies: false, claim_token: null });
+    expect(judgeCalls).toBe(1);
+    expect(again.edit_token).toBeTruthy();
+    expect(again.edit_token).not.toBe(first.edit_token);
+    expect(store.offers).toHaveLength(2);
   });
 
-  it("still rates when the board lookup fails", async () => {
-    store.boardCutoff = async () => {
+  it("still rates when the board is down", async () => {
+    store.boardOffer = async () => {
       throw new Error("db down");
     };
     const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
-    expect(r).toMatchObject({ status: "ok", qualifies: false, claim_token: null });
+    expect(r).toMatchObject({ status: "ok", on_board: false, edit_token: null });
   });
 
   it("shows the AI a smaller copy than the card uses", async () => {
@@ -187,8 +188,8 @@ describe("rate", () => {
     const b = await body();
     const first = await rate({ body: b, source: "web", clientKey: "ip" }, deps());
     const second = await rate({ body: b, source: "asi1", clientKey: "ip" }, deps());
-    // Same result, except a repeat gets a fresh claim token (shared spec section 6).
-    expect({ ...second, claim_token: null, claim_expires_at: null }).toEqual({ ...first, claim_token: null, claim_expires_at: null });
+    // Same result, except a repeat gets a fresh edit token (shared spec section 6).
+    expect({ ...second, edit_token: null, edit_expires_at: null }).toEqual({ ...first, edit_token: null, edit_expires_at: null });
     expect(judgeCalls).toBe(1);
   });
 
@@ -207,8 +208,8 @@ describe("rate", () => {
     expect(tagged.equals(plain)).toBe(false);
     const first = await rate({ body: { image_base64: plain.toString("base64") }, source: "web", clientKey: "ip" }, deps());
     const second = await rate({ body: { image_base64: tagged.toString("base64") }, source: "web", clientKey: "ip" }, deps());
-    // Same result, except a repeat gets a fresh claim token (shared spec section 6).
-    expect({ ...second, claim_token: null, claim_expires_at: null }).toEqual({ ...first, claim_token: null, claim_expires_at: null });
+    // Same result, except a repeat gets a fresh edit token (shared spec section 6).
+    expect({ ...second, edit_token: null, edit_expires_at: null }).toEqual({ ...first, edit_token: null, edit_expires_at: null });
     expect(judgeCalls).toBe(1);
   });
 

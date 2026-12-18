@@ -8,6 +8,7 @@ Upload agent.py, rockary.py and fetch_users_ping.py together.
 
 import asyncio
 import base64
+import json
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -34,6 +35,27 @@ chat_proto = Protocol(spec=chat_protocol_spec)
 
 def _message(content):
     return ChatMessage(timestamp=datetime.now(timezone.utc), msg_id=uuid4(), content=[content])
+
+
+def _card_message(narration, card_kind, card_payload):
+    """One text bubble plus one interactive card (ASI:One interactive cards)."""
+    return ChatMessage(
+        timestamp=datetime.now(timezone.utc),
+        msg_id=uuid4(),
+        content=[
+            TextContent(type="text", text=narration),
+            MetadataContent(
+                type="metadata",
+                metadata={
+                    "card_protocol_version": "1",
+                    "requires_card_interaction": "true",
+                    "card_kind": card_kind,
+                    "card_payload": json.dumps(card_payload),
+                    "preferred_drawer_width_px": "540",
+                },
+            ),
+        ],
+    )
 
 
 def _web_link(resource):
@@ -100,7 +122,10 @@ async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage):
         photo_url=_photo_link(photo) if photo else None,
         log=ctx.logger.info,
     )
-    await ctx.send(sender, _message(TextContent(type="text", text=reply)))
+    await ctx.send(sender, _message(TextContent(type="text", text=str(reply))))
+    if getattr(reply, "card", None):
+        # ASI:One shows this as a form: name and comment for the rock that just went on the leaderboard.
+        await ctx.send(sender, _card_message(rockary.CARD_TEXT, "custom", reply.card))
 
     # After the reply, so telemetry never slows it down.
     await asyncio.to_thread(_post_ping, sender)

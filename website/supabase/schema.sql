@@ -25,7 +25,7 @@ create table if not exists ratings (
 create table if not exists leaderboard_entries (
   id uuid primary key default gen_random_uuid(),
   rating_id uuid not null unique references ratings(id) on delete cascade,
-  initials text not null check (initials ~ '^[A-Z]{3}$'),
+  initials text not null check (initials ~ '^([A-Z]{3}|\?\?\?)$'),
   comment text not null,
   overall numeric(3,1) not null,
   medal text not null,
@@ -33,6 +33,12 @@ create table if not exists leaderboard_entries (
   created_at timestamptz not null default now()
 );
 create index if not exists leaderboard_rank on leaderboard_entries (hidden, overall desc, created_at asc);
+
+-- An entry is added the moment a rating makes the top 100, before its owner has typed a name:
+-- it shows '???' and the AI's comment hint until the owner fills them in (shared spec sections 6 and 7).
+alter table leaderboard_entries drop constraint if exists leaderboard_entries_initials_check;
+alter table leaderboard_entries add constraint leaderboard_entries_initials_check
+  check (initials ~ '^([A-Z]{3}|\?\?\?)$');
 
 create table if not exists rejections (
   id bigint generated always as identity primary key,
@@ -93,46 +99,94 @@ $$;
 revoke execute on function delete_expired_ratings(timestamptz, int) from public, anon, authenticated;
 grant execute on function delete_expired_ratings(timestamptz, int) to service_role;
 
--- Joining the board (shared spec sections 6 and 7), done in one step so two claims can't race.
--- Checks the token (right, unused, not expired) and that the rock still makes the top 100, then saves the entry.
--- Returns result = 'ok' | 'bad_token' | 'missed'. Called by /api/claim.
-create or replace function claim_rating(p_rating_id uuid, p_token_hash text, p_initials text, p_comment text)
+-- The board (shared spec sections 6 and 7). Nobody "joins": a rating that makes the top 100 is added at once.
+drop function if exists claim_rating(uuid, text, text, text);
+
+-- Where an entry stands: visible entries ahead of it (higher score, or same score and older), plus one.
+create or replace function entry_rank(p_entry_id uuid) returns int
+language sql stable
+as $$
+  select count(*)::int + 1
+  from leaderboard_entries o, leaderboard_entries m
+  where m.id = p_entry_id and not o.hidden and o.id <> m.id
+    and (o.overall > m.overall or (o.overall = m.overall and o.created_at < m.created_at));
+$$;
+
+-- Puts a rating on the board if it qualifies (not a bad rock, and the board has room or it beats the 100th place),
+-- one rating at a time so two can't take the same spot. If the entry still shows '???', the rating also gets a fresh
+-- edit token (only its hash is stored) so the owner can set the name and comment. Called by /api/rate.
+create or replace function board_offer(p_rating_id uuid, p_token_hash text, p_expires timestamptz)
+returns table (on_board boolean, entry_id uuid, rank int, token_issued boolean)
+language plpgsql
+as $$
+declare
+  r ratings%rowtype;
+  e leaderboard_entries%rowtype;
+  visible int;
+  hundredth numeric;
+  issued boolean := false;
+begin
+  perform pg_advisory_xact_lock(4242);
+  select * into r from ratings where id = p_rating_id for update;
+  if not found then
+    return query select false, null::uuid, null::int, false;
+    return;
+  end if;
+  select * into e from leaderboard_entries where rating_id = r.id;
+  if not found then
+    if r.medal = 'bad_rock' then
+      return query select false, null::uuid, null::int, false;
+      return;
+    end if;
+    select count(*), min(t.overall) into visible, hundredth from (
+      select x.overall from leaderboard_entries x where not x.hidden order by x.overall desc, x.created_at asc limit 100
+    ) t;
+    if visible >= 100 and r.overall <= hundredth then
+      return query select false, null::uuid, null::int, false;
+      return;
+    end if;
+    insert into leaderboard_entries (rating_id, initials, comment, overall, medal)
+      values (r.id, '???', r.comment_hint, r.overall, r.medal)
+      returning * into e;
+    update ratings set claimed = true where id = r.id;
+  end if;
+  if e.initials = '???' then
+    update ratings set claim_token_hash = p_token_hash, claim_expires_at = p_expires where id = r.id;
+    issued := true;
+  end if;
+  return query select not e.hidden, e.id, entry_rank(e.id), issued;
+end;
+$$;
+revoke execute on function board_offer(uuid, text, timestamptz) from public, anon, authenticated;
+grant execute on function board_offer(uuid, text, timestamptz) to service_role;
+
+-- Sets the name and comment of an entry, if the edit token is right and not expired. Called by /api/entry.
+-- Returns result = 'ok' | 'bad_token'.
+create or replace function update_entry(p_rating_id uuid, p_token_hash text, p_initials text, p_comment text)
 returns table (result text, entry_id uuid, rank int)
 language plpgsql
 as $$
 declare
   r ratings%rowtype;
-  visible int;
-  hundredth numeric;
-  new_id uuid;
-  pos int;
+  e leaderboard_entries%rowtype;
 begin
-  perform pg_advisory_xact_lock(4242);
   select * into r from ratings where id = p_rating_id for update;
-  if not found or r.claimed or r.claim_token_hash is null or r.claim_token_hash <> p_token_hash
+  if not found or r.claim_token_hash is null or r.claim_token_hash <> p_token_hash
      or r.claim_expires_at is null or r.claim_expires_at < now() then
     return query select 'bad_token'::text, null::uuid, null::int;
     return;
   end if;
-  select count(*), min(t.overall) into visible, hundredth from (
-    select e.overall from leaderboard_entries e where not e.hidden order by e.overall desc, e.created_at asc limit 100
-  ) t;
-  if r.medal = 'bad_rock' or (visible >= 100 and r.overall <= hundredth) then
-    return query select 'missed'::text, null::uuid, null::int;
+  update leaderboard_entries set initials = p_initials, comment = p_comment
+    where rating_id = r.id returning * into e;
+  if not found then
+    return query select 'bad_token'::text, null::uuid, null::int;
     return;
   end if;
-  insert into leaderboard_entries (rating_id, initials, comment, overall, medal)
-    values (r.id, p_initials, p_comment, r.overall, r.medal)
-    returning id into new_id;
-  update ratings set claimed = true, claim_token_hash = null where id = r.id;
-  -- Older entries rank higher on a tie, and this one is the newest.
-  select count(*) + 1 into pos from leaderboard_entries e
-    where not e.hidden and e.id <> new_id and e.overall >= r.overall;
-  return query select 'ok'::text, new_id, pos;
+  return query select 'ok'::text, e.id, entry_rank(e.id);
 end;
 $$;
-revoke execute on function claim_rating(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function claim_rating(uuid, text, text, text) to service_role;
+revoke execute on function update_entry(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function update_entry(uuid, text, text, text) to service_role;
 
 -- Only the server (service role key) touches these tables. No public access.
 alter table ratings enable row level security;

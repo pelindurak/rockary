@@ -1,9 +1,9 @@
-// POST /api/claim: shared spec section 6. Adds a rated rock to the leaderboard.
+// POST /api/entry: shared spec section 6. Sets the name and comment of a rock that is already on the leaderboard.
 import { createHash } from "node:crypto";
 import blocked from "@/assets/blocked-initials.json";
-import { claim, type ClaimResponse } from "@/lib/claim";
+import { updateEntry, type EntryResponse } from "@/lib/entry";
 import { isRudeComment } from "@/lib/comment-check";
-import { supabaseClaimStore } from "@/lib/supabase-store";
+import { supabaseEntryStore } from "@/lib/supabase-store";
 
 export const runtime = "nodejs";
 export const maxDuration = 15;
@@ -20,7 +20,7 @@ function siteUrl(request: Request): string {
   return (process.env.SITE_URL || new URL(request.url).origin).replace(/\/$/, "");
 }
 
-function reply(body: ClaimResponse): Response {
+function reply(body: EntryResponse): Response {
   const status = body.status === "error" ? (body.error_code === "rate_limited" ? 429 : 500) : 200;
   return Response.json(body, { status });
 }
@@ -34,13 +34,13 @@ export async function POST(request: Request): Promise<Response> {
   }
   try {
     return reply(
-      await claim(
+      await updateEntry(
         { body, clientKey: clientKey(request) },
-        { store: supabaseClaimStore, blocked: blockedSet, siteUrl: siteUrl(request), isRude: isRudeComment, log: console.log },
+        { store: supabaseEntryStore, blocked: blockedSet, siteUrl: siteUrl(request), isRude: isRudeComment, log: console.log },
       ),
     );
   } catch (error) {
-    console.error("claim failed:", error instanceof Error ? error.message : error);
+    console.error("entry failed:", error instanceof Error ? error.message : error);
     return reply({ status: "error", error_code: "server", message: "Something went wrong. Please try again." });
   }
 }

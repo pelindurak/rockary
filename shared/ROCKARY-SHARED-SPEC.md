@@ -7,7 +7,7 @@ It defines the rating rules and the API that both sides use.
 
 ## 1. What Rockary is
 
-People upload a photo of a rock. An AI rates the rock out of 10 on four factors, gives it a medal, and makes a downloadable image of the rock "wearing" its medal. Top rocks go on a global leaderboard of 100 entries. Players add a 3-letter name (arcade style) and a short caveman-style comment about where they found the rock. There are no user accounts.
+People upload a photo of a rock. An AI rates the rock out of 10 on four factors, gives it a medal, and makes a downloadable image of the rock "wearing" its medal. Top rocks go on a global leaderboard of 100 entries automatically, with no separate joining step. Players can then add a 3-letter name (arcade style) and a short caveman-style comment about where they found the rock. There are no user accounts.
 
 Rockary has two front doors:
 
@@ -154,9 +154,11 @@ Response when accepted:
   "card_url": "https://.../cards/<rating_id>.jpg",
   "audio_url": "https://.../jingles/jingle-gold.mp3 or null",
   "comment_hint": "Rock from beach. Me find.",
-  "qualifies": true,
-  "claim_token": "random string or null",
-  "claim_expires_at": "ISO time or null"
+  "on_board": true,
+  "rank": 12,
+  "entry_id": "uuid or null",
+  "edit_token": "random string or null",
+  "edit_expires_at": "ISO time or null"
 }
 ```
 
@@ -177,12 +179,12 @@ Errors:
 | `server` | Something went wrong. Please try again. |
 
 Behaviour:
-1. Compute the SHA-256 hash of the original image bytes. If that hash was rated before, return the stored result without calling the AI again (same photo = same score). If it was not claimed yet and still qualifies, issue a fresh claim token.
+1. Compute the SHA-256 hash of the original image bytes. If that hash was rated before, return the stored result without calling the AI again (same photo = same score). A repeat checks the board again: if the rock is on it and still has the placeholder name, it gets a fresh edit token.
 2. Call the AI (sections 2–3). If rejected, log `{time, reject_code, source}` and return the rejection.
 3. Score it (section 4).
 4. Make the card image (section 8) and store it at a public URL. Pick the medal's jingle (section 13).
-5. Decide `qualifies` (section 7). If true, create a claim token.
-6. Save the rating row and return the response.
+5. Save the rating row.
+6. Put the rock on the leaderboard if it qualifies (section 7). If its entry still has the placeholder name, create an edit token. Return the response. If the board step fails, the rating is still returned, with `on_board: false`.
 7. Target: the whole request finishes in under 12 seconds.
 
 ### POST /api/upload-url (agent only)
@@ -197,11 +199,13 @@ Needs `X-Agent-Key`. Without it the reply is 401. Returns a one-time URL for a p
 - It counts toward the agent cap in section 12.
 - The agent uses this only when the `image_url` way above is refused or the photo has no web link.
 
-### POST /api/claim
+### POST /api/entry
+
+Sets the name and comment of a rock that is already on the leaderboard (section 7). Nobody joins the board by calling this: the rock was added when it was rated, with the placeholder name `???` and the AI's `comment_hint` as its comment.
 
 Request:
 ```json
-{ "rating_id": "uuid", "claim_token": "...", "initials": "ROK", "comment": "Rock from beach. Me find." }
+{ "rating_id": "uuid", "edit_token": "...", "initials": "ROK", "comment": "Rock from beach. Me find." }
 ```
 
 Success:
@@ -221,10 +225,9 @@ Failure:
 | Over 5 words or 50 characters | comment | 5 words and 50 characters max. |
 | Contains a link, @, or characters other than letters, numbers, spaces and . , ! ? ' - | comment | Letters and numbers only. |
 | Rude comment (AI text check) | comment | Pick different words. |
-| Token wrong, used, or expired | token | Too late to join the board. Rate your rock again. |
-| No longer in the top 100 (others passed it) | token | The board moved. Your rock just missed it. |
+| Token wrong or expired | token | Too late to add your name. Rate your rock again. |
 
-Initials are uppercased before checking. Re-check that the rock still qualifies at claim time.
+Initials are uppercased before checking. The edit token lasts 30 minutes and can be used more than once in that time. Sending the same photo again gives a fresh token while the entry still has `???`; once it has a real name, nobody gets a token for it again.
 
 ### GET /api/leaderboard
 
@@ -249,11 +252,13 @@ Returns visible entries only, best first:
 ## 7. Leaderboard rules
 
 - The board shows the best 100 entries that are not hidden. Order: overall, highest first. On a tie, the older entry ranks higher.
-- A rating qualifies when its medal is NOT `bad_rock` AND (there are fewer than 100 visible entries, OR its overall is higher than the 100th visible entry's overall).
-- Claim tokens are random, single-use and last 30 minutes. Only the SHA-256 hash of the token is stored.
+- **There is no joining step.** A rating goes on the board by itself, when it is made, if its medal is NOT `bad_rock` AND (there are fewer than 100 visible entries, OR its overall is higher than the 100th visible entry's overall). Ratings from the website and from the ASI:One agent are treated the same and appear side by side.
+- A new entry starts with the name `???` and the AI's `comment_hint` as its comment. The owner can set both with `POST /api/entry` (the website shows a form, the agent sends an ASI:One interactive card).
+- Edit tokens are random and last 30 minutes. Only the SHA-256 hash of the token is stored.
 - The score always comes from the stored rating. The browser and the agent never send a score.
 - One image hash can only be on the board once.
 - Hidden entries do not count toward the 100. Unhiding puts them back in ranked order.
+- Adding to the board is done in one database step (`board_offer`), one rating at a time, so two ratings can't take the same spot.
 
 ---
 
@@ -307,9 +312,9 @@ Variants:
 
 ## 10. Data
 
-**ratings**: id, image_hash (unique), source (web/asi1), shape, color, size, pattern, size_cm, overall, medal, rock_box (json), comment_hint, card_path, card_kind (ai/composite), claim_token_hash, claim_expires_at, claimed (bool), created_at
+**ratings**: id, image_hash (unique), source (web/asi1), shape, color, size, pattern, size_cm, overall, medal, rock_box (json), comment_hint, card_path, card_kind (ai/composite), claim_token_hash and claim_expires_at (the edit token hash and its expiry), claimed (bool, true once the rating has an entry), created_at
 
-**leaderboard_entries**: id, rating_id (unique), initials, comment, overall, medal, hidden (bool, default false), created_at
+**leaderboard_entries**: id, rating_id (unique), initials (3 letters A–Z, or `???` until the owner sets a name), comment, overall, medal, hidden (bool, default false), created_at
 
 **rejections**: id, reject_code, source, created_at
 
@@ -317,7 +322,7 @@ Variants:
 
 **rate_hits:** the rate-limit log. The `rate_allow` database function counts the last hour and records a hit in one call, and now and then deletes rows older than 2 hours so the table stays small. Cards made before the JPEG change are still `.png` files; each rating stores its own `card_path`.
 
-**Cleanup:** `GET /api/cron/cleanup` runs daily at 03:00 UTC (Vercel Cron, `website/vercel.json`) and needs `Authorization: Bearer <CRON_SECRET>`; with `CRON_SECRET` unset it refuses everyone. It deletes ratings older than 7 days that never joined the board (not claimed and no leaderboard entry), then their card files, up to 2000 per run. A rating on the leaderboard is never deleted, however old, because its leaderboard row would go with it. It also clears files left in the private `uploads` bucket for more than 24 hours. The rule lives in the database function `delete_expired_ratings` (`schema.sql`). Side effects: a photo whose rating was deleted is rated again if sent again, and a card link shared outside the board stops working after 7 days.
+**Cleanup:** `GET /api/cron/cleanup` runs daily at 03:00 UTC (Vercel Cron, `website/vercel.json`) and needs `Authorization: Bearer <CRON_SECRET>`; with `CRON_SECRET` unset it refuses everyone. It deletes ratings older than 7 days that never made the board (no leaderboard entry), then their card files, up to 2000 per run. A rating on the leaderboard is never deleted, however old, because its leaderboard row would go with it. It also clears files left in the private `uploads` bucket for more than 24 hours. The rule lives in the database function `delete_expired_ratings` (`schema.sql`). Side effects: a photo whose rating was deleted is rated again if sent again, and a card link shared outside the board stops working after 7 days.
 
 ---
 
@@ -325,13 +330,13 @@ Variants:
 
 - `blocked-initials.json`: a list of 3-letter combinations (A–Z) that are rude, sexual, hateful or slurs in English, Spanish, French, German, Russian (Latin letters), Turkish, Portuguese and Italian, plus offensive acronyms.
 - How it's made: run the AI once over all 17,576 combinations, then review the flagged list by hand. The list does not change at runtime.
-- Blocked names get the message "Not a valid name."
+- Blocked names get the message "Not a valid name." when the owner sets a name.
 
 ---
 
 ## 12. Limits
 
-- Website: 10 ratings per hour per IP. 5 claims per hour per IP.
+- Website: 10 ratings per hour per IP. 5 name changes per hour per IP.
 - Agent: 10 ratings per hour per ASI:One sender (enforced by the agent), plus a global agent cap of 300 per hour on the server. Upload links (`/api/upload-url`) count toward the same cap.
 
 ---

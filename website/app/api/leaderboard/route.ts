@@ -1,5 +1,5 @@
 // GET /api/leaderboard: shared spec section 6. Visible entries only, best first.
-import { toBoard } from "@/lib/claim";
+import { toBoard } from "@/lib/entry";
 import { listBoard, supabaseStore } from "@/lib/supabase-store";
 
 export const runtime = "nodejs";

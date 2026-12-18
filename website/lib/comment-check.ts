@@ -1,4 +1,4 @@
-// Rude-comment check for the leaderboard (shared spec section 6, /api/claim). Asks the same ASI:One model, text only.
+// Rude-comment check for the leaderboard (shared spec section 6, /api/entry). Asks the same ASI:One model, text only.
 export const COMMENT_CHECK_TIMEOUT_MS = 3_000;
 
 const PROMPT =

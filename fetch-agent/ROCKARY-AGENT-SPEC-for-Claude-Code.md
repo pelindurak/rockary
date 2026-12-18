@@ -11,7 +11,7 @@ The agent does NOT rate rocks itself and holds no rating logic. It:
 1. Gets the photo from ASI:One.
 2. Sends it to the Rating API (`POST {ROCKARY_API_URL}/rate`, shared spec section 6).
 3. Shows the result.
-4. Collects the 3-letter name and comment, and sends them to `POST {ROCKARY_API_URL}/claim`.
+4. When the rock is on the leaderboard (the API puts it there by itself), asks for the 3-letter name and comment with an ASI:One interactive card, and sends them to `POST {ROCKARY_API_URL}/entry`.
 
 All scores, medals, card images, rejection texts and name/comment checks come from the API. Show the API's `message` texts exactly as sent. Never write your own.
 
@@ -89,7 +89,7 @@ Keep `.env` in `.gitignore`. Never print key values in logs.
 
 ## 7. Conversation flow and exact reply texts
 
-Keep state per sender in agent storage: `{ step, rating_id, claim_token, comment_hint, initials, expires_at }`. State expires after 30 minutes. A new photo always starts over, whatever the step.
+Keep state per sender in agent storage: `{ step, rating_id, edit_token, comment_hint, rank, initials, expires_at }`. State expires after 30 minutes. A new photo always starts over, whatever the step.
 
 Note: ASI:One may add extra context around the user's text. When reading a name or comment, use the user's own message text, trimmed. If it's unclear, ask again; don't guess.
 
@@ -99,7 +99,7 @@ Send the user's text to asi1-mini (`POST https://api.asi1.ai/v1/chat/completions
 The prompt explains the flow in natural language so the model can answer questions about it:
 - Send a photo of one rock; Rockary rates shape, color, size and pattern out of 10.
 - Great rocks earn a medal.
-- Rocks that score well can join the public leaderboard on the Rockary website with 3-letter initials and a short note. The website shows each rock's card and the top 100.
+- Rocks that score well go on the public leaderboard on the Rockary website by themselves; the owner can then add 3-letter initials and a short note. The website shows each rock's card and the top 100.
 - Photos must show a real rock, in focus, with no faces.
 
 Rules for the chat call:
@@ -153,35 +153,49 @@ Send another photo to try a new rock.
 
 **Jingle:** if the reply has an `audio_url` that is an https link (medal rocks only), add one line after the scores: `[Play your medal jingle]({audio_url})`. If it's null or missing, add nothing.
 
-**If `qualifies` is true**, add to the same message and set step = `name`:
+**If `on_board` is true**, add to the same message: `Your rock is #{rank} on the Rockary leaderboard!` (there is no joining step: the API already added it, with the placeholder name `???`). If the reply also has an `edit_token`, add:
 ```
-Your rock made the Rockary top 100!
-Send 3 letters for your name (like ROK), or send "skip".
+Add your name in the card below, or send 3 letters (like ROK), or send "skip".
 ```
+set step = `name`, and send the **name and comment card** as a second message (section C).
 
 If the markdown image doesn't render in ASI:One, fall back to returning the card as a `ResourceContent`: upload the card (now a JPEG) to Agentverse storage and set permissions for the sender. Test which one works on day one.
 
-### C. step = name
-- "skip" (any case): clear state and reply "Rockary: OK, not added. Send another rock any time."
+### C. The name and comment card (ASI:One interactive card)
+
+Follow `documentation/ASI-One Interactive Cards.md`. After the result message, send a second `ChatMessage`: the text "Add your name and where you found your rock." plus one `MetadataContent` with `card_protocol_version` "1", `requires_card_interaction` "true", `card_kind` "custom" and `card_payload` (JSON string). The card is a section with:
+- a required text input `initials` ("Your name (3 letters)", placeholder "ROK"),
+- a text input `comment` ("Where did you find it?", placeholder = `comment_hint`),
+- a primary button "Save" with selection `{"action": "save_entry"}`,
+- a button "Not now" with selection `{"action": "skip_entry"}` and `bypass_required_validation: true`.
+
+The answer arrives as chat text. Try `json.loads` first (direct @mention):
+- `save_entry`: call `/entry` with `rating_id`, `edit_token`, `initials` and `comment` (empty comment → `comment_hint`). Success: `Rockary: Saved. You're #{rank} on the board! {leaderboard_url}`, then clear state. On `field = initials` or `comment`, reply `Rockary: {message}` and send the card again. On `field = token`, reply `Rockary: {message}` and clear state.
+- `skip_entry`: clear state and reply "Rockary: OK, your name stays as it is. Send another rock any time."
+
+When ASI:One's planner answers in prose instead of JSON, the agent does not parse it: the user can send the 3 letters as text (steps D and E below).
+
+### D. step = name (text fallback, no card)
+- "skip" (any case): clear state and reply "Rockary: OK, your name stays as it is. Send another rock any time."
 - Otherwise: take the trimmed text. If it isn't exactly 3 letters A–Z, reply "Rockary: Use exactly 3 letters." and stay on this step.
 - Save it (uppercased) and set step = `comment`. Reply:
 ```
 Where did you find your rock? 5 words max. Caveman talk welcome.
 Send "ok" to use: "{comment_hint}"
 ```
-(The server does the blocklist check at claim time.)
+(The server does the blocklist check when the name is saved.)
 
-### D. step = comment
+### E. step = comment (text fallback)
 - "skip": same as above.
 - "ok": use `comment_hint`.
 - Otherwise: use the trimmed text.
-- Call `/claim` with rating_id, claim_token, initials and comment.
-  - Success: `Rockary: You're #{rank} on the board! {leaderboard_url}`. Then clear state.
+- Call `/entry` with rating_id, edit_token, initials and comment.
+  - Success: `Rockary: Saved. You're #{rank} on the board! {leaderboard_url}`. Then clear state.
   - `field = initials`: reply `Rockary: {message} Send 3 other letters.` and go back to step = `name`.
   - `field = comment`: reply `Rockary: {message} Try again.` and stay on this step.
   - `field = token`: reply `Rockary: {message}` and clear state.
 
-### E. Rate limit
+### F. Rate limit
 At most 10 photos per hour per sender. Over the limit: "Rockary: Too many rocks for now. Try again later."
 
 ---
@@ -211,11 +225,11 @@ Use a fake Rating API for unit tests, and the real one for the smoke test.
 3. Non-rock, face and blurry photos → the right rejection text.
 4. Rating API down → error text, no hang.
 5. Rating API slower than 15 s → timeout text.
-6. Qualifying rock → name → comment "ok" → rank and link.
+6. Rock on the board → result says its rank and carries the card → card answer saves the name and comment (rank and link). Same flow by text: name → comment "ok".
 7. Invalid name ("ab", "1234") → asks again. A blocked name → server message, back to the name step.
 8. Comment too long → server message, stays on the comment step.
 9. "skip" at each step.
-10. Waiting 31 minutes, then sending a name → treated as new text (chat reply or intro), not a claim.
+10. Waiting 31 minutes, then sending a name → treated as new text (chat reply or intro), not a name change.
 11. A new photo in the middle of the name step → starts over.
 12. Telemetry ping fires, and doesn't block the reply.
 

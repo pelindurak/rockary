@@ -64,7 +64,7 @@ function parseBox(value: unknown): RockBox | null {
   return { x, y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) };
 }
 
-// Keep the hint within the comment rules (shared spec section 6, /api/claim),
+// Keep the hint within the comment rules (shared spec section 6, /api/entry),
 // so the website and agent can submit it unchanged.
 export function cleanHint(value: unknown): string {
   if (typeof value !== "string") return DEFAULT_HINT;

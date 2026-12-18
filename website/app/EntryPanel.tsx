@@ -1,14 +1,15 @@
 "use client";
-// "Your rock made the top 100!": arcade name picker, comment, and the call to /api/claim. Shared spec 3.6.
+// A rock on the leaderboard: arcade name picker, comment, and the call to /api/entry. Shared spec 3.6.
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 interface Props {
   ratingId: string;
-  claimToken: string;
+  editToken: string | null;
+  entryId: string | null;
+  rank: number | null;
   expiresAt: string | null;
   hint: string;
-  onSkip: () => void;
 }
 
 const A = 65;
@@ -19,11 +20,11 @@ function minutesLeft(expiresAt: string | null): number | null {
   return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 60_000));
 }
 
-export default function JoinPanel({ ratingId, claimToken, expiresAt, hint, onSkip }: Props) {
-  const router = useRouter();
+export default function EntryPanel({ ratingId, editToken, entryId, rank, expiresAt, hint }: Props) {
   const [letters, setLetters] = useState(["A", "A", "A"]);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<{ rank: number; entryId: string } | null>(null);
   const [errors, setErrors] = useState<{ initials?: string; comment?: string; token?: string }>({});
   const [minutes, setMinutes] = useState(() => minutesLeft(expiresAt));
   const slots = useRef<Array<HTMLInputElement | null>>([]);
@@ -61,12 +62,12 @@ export default function JoinPanel({ ratingId, claimToken, expiresAt, hint, onSki
     setBusy(true);
     setErrors({});
     try {
-      const response = await fetch("/api/claim", {
+      const response = await fetch("/api/entry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rating_id: ratingId,
-          claim_token: claimToken,
+          edit_token: editToken,
           initials: letters.join(""),
           // An empty box means "use the hint".
           comment: comment.trim() || hint,
@@ -74,7 +75,8 @@ export default function JoinPanel({ ratingId, claimToken, expiresAt, hint, onSki
       });
       const reply = await response.json();
       if (reply.status === "ok") {
-        router.push(`/leaderboard#${reply.entry_id}`);
+        setSaved({ rank: reply.rank, entryId: reply.entry_id });
+        setBusy(false);
         return;
       }
       if (reply.status === "invalid") setErrors({ [reply.field]: reply.message });
@@ -85,11 +87,27 @@ export default function JoinPanel({ ratingId, claimToken, expiresAt, hint, onSki
     setBusy(false);
   }
 
+  const standing = rank ? `Your rock is #${rank} on the leaderboard!` : "Your rock is on the leaderboard!";
+
+  // Already named (a repeat of a photo), or the time to edit has run out: just link to the board.
+  if (!editToken || saved) {
+    const place = saved?.rank ?? rank;
+    const target = saved?.entryId ?? entryId;
+    return (
+      <section className="slab">
+        <h2>{saved ? `Saved. You're #${place} on the leaderboard!` : standing}</h2>
+        <p>
+          <Link className="btn main" href={target ? `/leaderboard#${target}` : "/leaderboard"}>See it on the leaderboard</Link>
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section className="slab">
       <form onSubmit={submit}>
-        <h2>Your rock made the top 100!</h2>
-
+        <h2>{standing}</h2>
+        <p>Add your name and where you found it.</p>
         <div className="field-label" id="name-label">Your name</div>
         <div className="slots" role="group" aria-labelledby="name-label">
           {letters.map((letter, i) => (
@@ -127,17 +145,16 @@ export default function JoinPanel({ ratingId, claimToken, expiresAt, hint, onSki
           aria-describedby="where-count"
         />
         <div className="hint" id="where-count">
-          5 words, 50 characters. Caveman talk welcome. {words} {words === 1 ? "word" : "words"}, {comment.length} characters
+          5 words, 50 characters. Caveman talk welcome. Left empty, we keep "{hint}". {words} {words === 1 ? "word" : "words"}, {comment.length} characters
         </div>
         {errors.comment && <p className="error" role="alert">{errors.comment}</p>}
         {errors.token && <p className="error" role="alert">{errors.token}</p>}
 
         <p className="actions">
-          <button type="submit" className="btn main" disabled={busy}>Add to leaderboard</button>{" "}
-          <button type="button" className="btn" onClick={onSkip} disabled={busy}>Skip</button>
+          <button type="submit" className="btn main" disabled={busy}>Save</button>
         </p>
         {minutes !== null && minutes > 0 && (
-          <p className="hint">You have {minutes} {minutes === 1 ? "minute" : "minutes"} to add your rock.</p>
+          <p className="hint">You have {minutes} {minutes === 1 ? "minute" : "minutes"} to add your name.</p>
         )}
       </form>
     </section>

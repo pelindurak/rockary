@@ -1,6 +1,7 @@
 """Tests from agent spec section 9, with a fake Rating API. Run: python test_rockary.py"""
 
 import asyncio
+import json
 import time
 import unittest
 
@@ -15,8 +16,10 @@ RATED = {
     "scores": {"shape": 9.1, "color": 8.0, "size": 10.0, "pattern": 7.6},
     "card_url": "https://example.test/cards/r1.png",
     "comment_hint": "Rock from beach. Me find.",
-    "qualifies": True,
-    "claim_token": "tok",
+    "on_board": True,
+    "rank": 12,
+    "entry_id": "e1",
+    "edit_token": "tok",
 }
 CLAIMED = {"status": "ok", "rank": 12, "leaderboard_url": "https://example.test/leaderboard#e1"}
 
@@ -110,12 +113,29 @@ class RockaryTest(unittest.TestCase):
         self.assertIn(RATED["card_url"], reply)
         self.assertEqual(self.api.calls[0][1]["mime_type"], "image/jpeg")
         self.assertEqual(self.step(), "name")
+        # A rock on the board is announced, and the card for name and comment comes with the reply.
+        self.assertIn("Your rock is #12 on the Rockary leaderboard!", reply)
+        self.assertIsNotNone(reply.card)
+
+    def test_rock_on_board_without_edit_token_gets_no_card(self):
+        self.api.rate = {**RATED, "edit_token": None}
+        reply = self.say(photo=JPEG)
+        self.assertIn("Your rock is #12 on the Rockary leaderboard!", reply)
+        self.assertNotIn("card below", reply)
+        self.assertIsNone(reply.card)
+        self.assertIsNone(self.step())
+
+    def test_rock_the_board_turned_down_is_not_announced(self):
+        self.api.rate = {**RATED, "on_board": False, "rank": None, "edit_token": None}
+        reply = self.say(photo=JPEG)
+        self.assertNotIn("leaderboard", reply)
+        self.assertIsNone(reply.card)
 
     def test_bad_rock_has_no_join(self):
-        self.api.rate = {**RATED, "medal": "bad_rock", "overall": 4.1, "qualifies": False}
+        self.api.rate = {**RATED, "medal": "bad_rock", "overall": 4.1, "on_board": False, "rank": None, "edit_token": None}
         reply = self.say(photo=JPEG)
         self.assertIn("Bad rock.", reply)
-        self.assertNotIn("top 100", reply)
+        self.assertNotIn("leaderboard", reply)
         self.assertIsNone(self.step())
 
     def test_rejection_message_is_passed_through(self):
@@ -215,6 +235,45 @@ class RockaryTest(unittest.TestCase):
     def test_slow_api_times_out(self):
         self.api.delay = 0.5
         self.assertEqual(self.say(photo=JPEG, sla_seconds=0.1), rockary.TIMEOUT_TEXT)
+
+    def test_card_has_name_and_comment_inputs_and_two_buttons(self):
+        card = self.say(photo=JPEG).card["root"]
+        inputs = {c["name"]: c for c in card["children"] if c["type"] == "input"}
+        self.assertEqual(set(inputs), {"initials", "comment"})
+        self.assertTrue(inputs["initials"]["required"])
+        self.assertEqual(inputs["comment"]["placeholder"], RATED["comment_hint"])
+        buttons = [b for g in card["children"] if g["type"] == "group" for b in g["children"]]
+        self.assertEqual([b["action"]["selection"]["action"] for b in buttons], ["save_entry", "skip_entry"])
+        self.assertTrue(buttons[1]["action"]["bypass_required_validation"])
+        json.dumps(card)  # the card is sent as a JSON string
+
+    def test_card_answer_saves_name_and_comment(self):
+        self.say(photo=JPEG)
+        reply = self.say(json.dumps({"initials": "rok", "comment": "Big river.", "action": "save_entry"}))
+        self.assertIn("Saved. You're #12 on the board!", reply)
+        self.assertEqual(
+            self.api.calls[-1],
+            ("/entry", {"rating_id": "r1", "edit_token": "tok", "initials": "rok", "comment": "Big river."}),
+        )
+        self.assertIsNone(self.step())
+
+    def test_card_answer_with_empty_comment_keeps_the_hint(self):
+        self.say(photo=JPEG)
+        self.say(json.dumps({"initials": "ROK", "comment": "", "action": "save_entry"}))
+        self.assertEqual(self.api.calls[-1][1]["comment"], RATED["comment_hint"])
+
+    def test_card_answer_with_a_mistake_sends_the_card_again(self):
+        self.say(photo=JPEG)
+        self.api.claim = {"status": "invalid", "field": "initials", "message": "Not a valid name."}
+        reply = self.say(json.dumps({"initials": "ASS", "comment": "x", "action": "save_entry"}))
+        self.assertEqual(reply, "Rockary: Not a valid name.")
+        self.assertIsNotNone(reply.card)
+        self.assertEqual(self.step(), "name")
+
+    def test_card_skip_clears_state(self):
+        self.say(photo=JPEG)
+        self.assertEqual(self.say(json.dumps({"action": "skip_entry"})), rockary.SKIP_TEXT)
+        self.assertIsNone(self.step())
 
     def test_name_then_ok_claims_with_hint(self):
         self.say(photo=JPEG)

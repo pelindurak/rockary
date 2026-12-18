@@ -1,4 +1,4 @@
-// Daily cleanup: shared spec section 10. Unclaimed ratings and their cards are deleted after 7 days.
+// Daily cleanup: shared spec section 10. Ratings that never made the board, and their cards, are deleted after 7 days.
 // A rating on the leaderboard is never deleted (the leaderboard row would go with it).
 
 export const KEEP_DAYS = 7;

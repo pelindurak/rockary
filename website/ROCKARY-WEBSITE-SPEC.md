@@ -8,7 +8,7 @@ The shared spec defines the rating rules, the Rating API, the data and the card 
 ## 1. What to build
 
 A multi-view web app for Rockary, a rock rating game. It has:
-1. Public website: upload a rock photo, see its score and medal, download the medal image, join the leaderboard, browse the leaderboard.
+1. Public website: upload a rock photo, see its score and medal, download the medal image, see the leaderboard (a rock that makes the top 100 is added automatically) and add a name and comment to its entry.
 2. The Rating API backend from the shared spec (section 6). This is the only place rating happens. A separate Fetch.ai agent will also call it.
 3. An admin page.
 
@@ -30,7 +30,7 @@ Build order:
 1. `POST /api/rate` with the composite card, so the agent can ship v1.
 2. The AI card (shared spec 8a).
 3. The rating screens (3.1 to 3.5, 3.9).
-4. `POST /api/claim`, `GET /api/leaderboard`, the join panel and the leaderboard page.
+4. `GET /api/leaderboard`, `POST /api/entry`, the entry panel and the leaderboard page.
 5. The medal jingles (shared spec section 13), then the admin page.
 
 ---
@@ -91,23 +91,24 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - The four scores as plain numbers in a row: Shape 9.1 · Color 8.0 · Size 10 · Pattern 7.6
 - Button: "Download image". It downloads the card JPEG as `rockary-<score>.jpg`.
 - Button: "Rate another rock"
-- If `qualifies` is true, show the join panel (3.6) right below, open by default.
+- If `on_board` is true, show the entry panel (3.6) right below.
 
 **Bad rock** (`medal` = `bad_rock`):
 - Show the card (with the bad rock medal), the score, and the four scores.
 - Instead of a medal name, show a big button: **"Bad rock"**. It takes the user back to upload. Small text under it: "Try another rock."
-- Bad rocks never get the join panel.
+- Bad rocks are never on the board, so they get no entry panel.
 
-### 3.6 Join the leaderboard (only when `qualifies` is true)
-- Heading: "Your rock made the top 100!"
+### 3.6 Entry panel (only when `on_board` is true)
+There is no joining step: the rock is already on the leaderboard, with the name `???` and the AI's hint as its comment. This panel lets the owner set the real name and comment.
+- Heading: "Your rock is #{rank} on the leaderboard!" If the reply has no `edit_token` (the entry already has a real name), show only the heading and a "See it on the leaderboard" button.
 - **Name picker, arcade style:** three letter slots. Each slot has up and down arrows that cycle A–Z and wrap around. Users can also type letters on a keyboard; focus moves to the next slot. Default: "AAA".
 - **Where did you find it?** A text box. Placeholder (grey hint text) = `comment_hint` from the API, for example "Rock from beach. Me find." Under the box: "5 words, 50 characters. Caveman talk welcome." Show a live count of words and characters.
 - If the box is empty on submit, use the hint text as the comment.
-- Button: "Add to leaderboard". It calls `POST /api/claim`.
+- Button: "Save". It calls `POST /api/entry` with `rating_id`, `edit_token`, `initials` and `comment`.
 - Show errors next to the field from the API's `field`, using its `message` exactly. For example, under the name: "Not a valid name."
-- On success, go to the leaderboard and highlight the new entry.
-- Link: "Skip". It closes the panel.
-- Show a quiet countdown: "You have 30 minutes to add your rock."
+- On success, show "Saved. You're #{rank} on the leaderboard!" with a "See it on the leaderboard" button that opens the leaderboard at the entry.
+- No skip button: leaving the panel alone keeps the placeholder.
+- Show a quiet countdown: "You have 30 minutes to add your name."
 
 ### 3.7 Leaderboard `/leaderboard`
 - A list of up to 100 rows. Each row: rank, card thumbnail, initials (large, monospace-like letters are fine here), score, medal name, comment.
@@ -165,9 +166,9 @@ Use the API's `message` exactly when there is one. Otherwise:
 ## 6. Edge cases to handle
 
 - Same photo uploaded twice: returns the same result (by image hash).
-- Someone passes the user on the board while they type their name: the claim returns "The board moved. Your rock just missed it."
-- Claim after 30 minutes: "Too late to join the board. Rate your rock again."
-- Double-click on "Add to leaderboard": the button is disabled while the request runs, and the token is single-use on the server.
+- Someone passes the user on the board while they type their name: nothing changes, the entry stays; its rank is recalculated.
+- Setting the name after 30 minutes: "Too late to add your name. Rate your rock again."
+- Double-click on "Save": the button is disabled while the request runs.
 - A very tall or wide photo: the card crops around the rock.
 - No `rock_box` from the AI: the card uses the fallback medal position.
 - The AI card is slow or fails: the composite card is used, and the reply still arrives on time.
@@ -184,7 +185,7 @@ Use the API's `message` exactly when there is one. Otherwise:
 - [ ] A cookie, a mug, a selfie and a blurry photo all show the right short rejection text.
 - [ ] The card shows the rock wearing the right medal, with no text on the image, and downloads. With `CARD_MODE=ai`, most cards are AI-made and slow ones fall back to the composite.
 - [ ] A medal rock plays its medal's jingle on the result screen. A bad rock plays nothing.
-- [ ] A qualifying rock can join with a 3-letter name and comment, and appears highlighted on the leaderboard.
+- [ ] A rock that makes the top 100 is on the leaderboard right after it is rated, whether it came from the website or ASI:One, and its owner can set a 3-letter name and comment.
 - [ ] A blocked name shows "Not a valid name."
 - [ ] The admin can hide, unhide, delete (with confirm) and download a CSV.
 - [ ] The public site works in an incognito window with no login wall.

@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import BoardRow, { MEDAL_NAMES, type Entry } from "./BoardRow";
-import JoinPanel from "./JoinPanel";
+import EntryPanel from "./EntryPanel";
 import { blobToBase64, shrinkPhotoInBrowser } from "@/lib/shrink-client";
 
 interface RateReply {
@@ -14,9 +14,11 @@ interface RateReply {
   medal?: string;
   card_url?: string;
   rating_id?: string;
-  qualifies?: boolean;
-  claim_token?: string | null;
-  claim_expires_at?: string | null;
+  on_board?: boolean;
+  rank?: number | null;
+  entry_id?: string | null;
+  edit_token?: string | null;
+  edit_expires_at?: string | null;
   comment_hint?: string;
 }
 
@@ -24,7 +26,6 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<RateReply | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [joinOpen, setJoinOpen] = useState(true);
   const [top, setTop] = useState<Entry[]>([]);
 
   useEffect(() => {
@@ -38,7 +39,6 @@ export default function Home() {
     if (!file) return;
     setBusy(true);
     setReply(null);
-    setJoinOpen(true);
     try {
       const small = await shrinkPhotoInBrowser(file);
       const response = await fetch("/api/rate", {
@@ -102,13 +102,15 @@ export default function Home() {
           </div>
         </section>
       )}
-      {reply?.status === "ok" && reply.qualifies && reply.claim_token && reply.rating_id && joinOpen && (
-        <JoinPanel
+      {reply?.status === "ok" && reply.on_board && reply.rating_id && (
+        <EntryPanel
+          key={reply.rating_id}
           ratingId={reply.rating_id}
-          claimToken={reply.claim_token}
-          expiresAt={reply.claim_expires_at ?? null}
+          editToken={reply.edit_token ?? null}
+          entryId={reply.entry_id ?? null}
+          rank={reply.rank ?? null}
+          expiresAt={reply.edit_expires_at ?? null}
           hint={reply.comment_hint ?? "Me find rock."}
-          onSkip={() => setJoinOpen(false)}
         />
       )}
       {reply && reply.status !== "ok" && (

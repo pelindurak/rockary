@@ -6,9 +6,10 @@ Read [ROCKARY-WEBSITE-SPEC.md](ROCKARY-WEBSITE-SPEC.md) together with [`../share
 
 ## Leaderboard
 
-- `POST /api/claim` and `GET /api/leaderboard` are the leaderboard routes; `/leaderboard` is the page. Run [`supabase/schema.sql`](supabase/schema.sql) again to add the `claim_rating` function (it checks the claim token and the top-100 rule and saves the entry in one step).
+- There is no joining step. `POST /api/rate` puts a rock on the board by itself when it makes the top 100 (the `board_offer` database function), whether it came from the website or the ASI:One agent. A new entry shows `???` and the AI's comment hint until the owner sets a name and comment with `POST /api/entry` (the `update_entry` function). `GET /api/leaderboard` lists the board; `/leaderboard` is the page.
+- To turn it on: run [`supabase/schema.sql`](supabase/schema.sql) again (it adds `board_offer`, `update_entry` and `entry_rank`, allows the `???` name and drops the old `claim_rating`). Then run [`supabase/backfill-board.sql`](supabase/backfill-board.sql) **once** to put the ratings made before this change on the board.
 - The rude-comment check uses `ASI_ONE_API_KEY` (same as the judge). If that call fails, the comment is let through; the character and length rules still apply.
-- Claims are limited to 5 per hour per IP.
+- Setting a name is limited to 5 per hour per IP.
 
 ## Look
 
@@ -32,7 +33,7 @@ Keep every API key (`ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_SERVI
 
 ## Daily cleanup
 
-Old cards would pile up in storage, so `GET /api/cron/cleanup` runs every day at 03:00 UTC (see [`vercel.json`](vercel.json)). It deletes ratings older than 7 days that never joined the leaderboard, and their card files, up to 2000 per run. A rating on the leaderboard is never deleted. It also removes files left in the private `uploads` bucket for over 24 hours.
+Old cards would pile up in storage, so `GET /api/cron/cleanup` runs every day at 03:00 UTC (see [`vercel.json`](vercel.json)). It deletes ratings older than 7 days that never made the leaderboard, and their card files, up to 2000 per run. A rating on the leaderboard is never deleted. It also removes files left in the private `uploads` bucket for over 24 hours.
 
 To turn it on:
 1. Run [`supabase/schema.sql`](supabase/schema.sql) again (it adds the `delete_expired_ratings` function).
