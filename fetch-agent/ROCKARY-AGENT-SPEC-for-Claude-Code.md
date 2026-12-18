@@ -91,7 +91,6 @@ Note: ASI:One may add extra context around the user's text. When reading a name 
 ### A. Text with no photo, and no pending step
 ```
 I'm Rockary. Send me a photo of a rock and I'll rate its shape, color, size and pattern out of 10. Great rocks earn a medal.
-Tip: put a coin next to it so I can judge the size.
 ```
 
 ### B. Photo received → call /rate

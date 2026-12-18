@@ -65,7 +65,6 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - Title: "Rockary"
 - One line: "Rate your rock. Earn a medal. Make the top 100."
 - Main button: "Upload a rock photo". On mobile it offers the camera or the photo library (`<input type="file" accept="image/*" capture="environment">` plus a library option).
-- Small tip under the button: "Tip: put a coin next to your rock so we can judge its size."
 - Link: "See the leaderboard"
 - Preview of the top 3 entries (card thumbnail, initials, score).
 - Footer: "Also on ASI:One" with a link to the agent (`ASI_AGENT_URL`, set later), and a short "How scoring works" link that opens section 3.8.
@@ -125,7 +124,6 @@ Plain text:
   - Use good light and a plain background.
   - Fill most of the frame with the rock.
   - Show off its best side: colors, bands, speckles, crystals or fossils.
-  - Put a coin next to it so we can judge its size.
   - One rock per photo.
 - No faces in photos, please. Photos on the leaderboard are public.
 
