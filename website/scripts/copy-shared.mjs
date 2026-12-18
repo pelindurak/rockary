@@ -2,6 +2,7 @@
 // - medal PNGs and jingles into assets/ (read by the API routes)
 // - jingles into public/jingles/ (served to browsers and the agent)
 // - the name blocklist into assets/
+// - ../ROCK-SCORING-RULES.md into assets/ (the judge prompt is built from it)
 // Missing files are fine: the API draws placeholder medals and skips jingles.
 import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,5 +29,10 @@ copyDir(join(shared, "jingles"), join(root, "public", "jingles"), ".mp3");
 
 const blocklist = join(shared, "blocked-initials.json");
 if (existsSync(blocklist)) cpSync(blocklist, join(root, "assets", "blocked-initials.json"));
+
+// The judge builds its prompt from the scoring rules at the repo root.
+const rules = join(root, "..", "ROCK-SCORING-RULES.md");
+if (existsSync(rules)) cpSync(rules, join(root, "assets", "ROCK-SCORING-RULES.md"));
+else console.warn("copy-shared: ROCK-SCORING-RULES.md not found");
 
 console.log(`copy-shared: ${medals} medal PNGs, ${jingles} jingles`);

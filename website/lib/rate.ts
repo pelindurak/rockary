@@ -79,11 +79,11 @@ export interface RatingRow {
   id: string;
   image_hash: string;
   source: Source;
-  shape: number;
   color: number;
-  size: number;
+  shape: number;
+  /** Null on ratings made before texture existed (they had a size score instead). */
+  texture: number | null;
   pattern: number;
-  size_cm: number | null;
   overall: number;
   medal: Medal;
   rock_box: RockBox | null;
@@ -162,7 +162,6 @@ export type RateResponse =
       overall: number;
       medal: Medal;
       scores: Scores;
-      size_cm: number | null;
       card_url: string;
       audio_url: string | null;
       comment_hint: string;
@@ -244,8 +243,8 @@ function okReply(row: RatingRow, deps: Deps, standing: BoardStanding): RateRespo
     rating_id: row.id,
     overall: row.overall,
     medal: row.medal,
-    scores: { shape: row.shape, color: row.color, size: row.size, pattern: row.pattern },
-    size_cm: row.size_cm,
+    // Old ratings have no texture score; show their overall so the numbers stay sensible.
+    scores: { color: row.color, shape: row.shape, texture: row.texture ?? row.overall, pattern: row.pattern },
     card_url: deps.store.cardUrl(row.card_path),
     audio_url: jingle,
     comment_hint: row.comment_hint,
@@ -381,7 +380,6 @@ async function rateTimed(
     image_hash: imageHash,
     source: req.source,
     ...scores,
-    size_cm: verdict.sizeCm === null ? null : Math.round(verdict.sizeCm * 10) / 10,
     overall,
     medal,
     rock_box: verdict.rockBox,

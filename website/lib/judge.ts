@@ -1,22 +1,39 @@
 // The AI judge: shared spec sections 2 and 3.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { REJECT_CODES, type RejectCode } from "./messages";
+import type { Damage } from "./scoring";
+
+// The scoring rules live in ../ROCK-SCORING-RULES.md (copied to assets/ by scripts/copy-shared.mjs).
+// Edit that file to change how rocks are judged; the prompt below is built from it.
+function loadRules(): string {
+  for (const path of [join(process.cwd(), "assets", "ROCK-SCORING-RULES.md"), join(process.cwd(), "..", "ROCK-SCORING-RULES.md")]) {
+    if (existsSync(path)) return readFileSync(path, "utf8").trim();
+  }
+  throw new Error("ROCK-SCORING-RULES.md not found: run npm run copy-shared");
+}
+
+export const RULES_TEXT = loadRules();
 
 export const JUDGE_PROMPT = `You are the judge for Rockary, a rock rating game.
-Look at the photo and return ONLY a JSON object with these keys:
+Look at the photo and score the rock using the rules below. Return ONLY a JSON object with these keys, and no explanation:
 
 {
   "reject_code": null | "not_rock" | "unsafe" | "face_visible" | "too_blurry" | "too_dark" | "many_rocks",
-  "shape": number,        // 0-10, one decimal. 10 = very round and smooth, like a river pebble. Lumpy or jagged = low.
-  "color": number,        // 0-10, one decimal. Plain grey or brown = 3-4. Several colors, rich or unusual colors = high.
-  "pattern": number,      // 0-10, one decimal. No marks = 2-3. Bands, veins, speckles, crystals, fossils, rings = high.
-  "size_cm": number | null, // best guess of the rock's longest side in cm, using hands, coins, shoes, grass, tiles etc. for scale. null if there is no clue.
+  "color": number,        // 0-10, one decimal. The Colour category score.
+  "shape": number,        // 0-10, one decimal. The Shape category score.
+  "texture": number,      // 0-10, one decimal. The Texture category score.
+  "pattern": number,      // 0-10, one decimal. The Pattern category score.
+  "damage": "none" | "minor" | "major", // rule G1: is the rock broken? Use the damage sizes in the rules.
   "rock_box": { "x": number, "y": number, "w": number, "h": number } | null,
                           // the rock's position in the photo as fractions of the image (0-1), x,y = top-left corner
   "comment_hint": string  // max 5 words, max 50 characters, caveman style, about WHERE the rock was found,
                           // guessed from the background. Example: "Rock from beach. Me find."
 }
 
-Reject rules (set reject_code, other fields may be 0 or null):
+Give only the four category scores and the damage level. Do NOT compute the final score and do not apply the damage cap: the server does that.
+
+Reject rules (set reject_code, other fields may be 0, "none" or null):
 - not_rock: the main subject is not a natural rock, stone, pebble or mineral. Jewelry, cut gems in settings, toys, food, rock-shaped objects, buildings and drawings are not rocks.
 - unsafe: nudity, gore, hate symbols, rude gestures, or rude or hateful text.
 - face_visible: a human face is clearly visible.
@@ -24,8 +41,11 @@ Reject rules (set reject_code, other fields may be 0 or null):
 - too_dark: the rock can't be judged because the photo is too dark.
 - many_rocks: there is no single main rock.
 
-Judge only the main rock. Ignore the background when scoring.
-Be consistent: the same photo must always get the same scores.`;
+Be consistent: the same photo must always get the same scores.
+
+--- ROCK SCORING RULES ---
+
+${RULES_TEXT}`;
 
 export const DEFAULT_HINT = "Me find rock.";
 
@@ -40,10 +60,11 @@ export type Verdict =
   | { kind: "rejected"; code: RejectCode }
   | {
       kind: "rock";
-      shape: number;
       color: number;
+      shape: number;
+      texture: number;
       pattern: number;
-      sizeCm: number | null;
+      damage: Damage;
       rockBox: RockBox | null;
       commentHint: string;
     };
@@ -53,6 +74,12 @@ export class JudgeTimeout extends Error {}
 function num(value: unknown): number | null {
   const n = typeof value === "string" ? Number(value) : value;
   return typeof n === "number" && Number.isFinite(n) ? n : null;
+}
+
+// An unclear or missing damage level counts as none, so a model slip never caps a good rock.
+function parseDamage(value: unknown): Damage {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return text === "minor" || text === "major" ? text : "none";
 }
 
 function parseBox(value: unknown): RockBox | null {
@@ -93,16 +120,16 @@ export function parseVerdict(content: string): Verdict {
     return { kind: "rejected", code: known ? (code as RejectCode) : "other" };
   }
 
-  const [shape, color, pattern] = [num(data.shape), num(data.color), num(data.pattern)];
-  if (shape === null || color === null || pattern === null) return { kind: "rejected", code: "other" };
-  const size = num(data.size_cm);
+  const [color, shape, texture, pattern] = [num(data.color), num(data.shape), num(data.texture), num(data.pattern)];
+  if (color === null || shape === null || texture === null || pattern === null) return { kind: "rejected", code: "other" };
 
   return {
     kind: "rock",
-    shape,
     color,
+    shape,
+    texture,
     pattern,
-    sizeCm: size !== null && size > 0 ? size : null,
+    damage: parseDamage(data.damage),
     rockBox: parseBox(data.rock_box),
     commentHint: cleanHint(data.comment_hint),
   };
@@ -123,7 +150,7 @@ export async function judgeWithAsiOne(jpeg: Buffer, timeoutMs: number): Promise<
         model: process.env.ASI_ONE_MODEL || "asi1-mini",
         temperature: 0,
         // The reply is one small JSON object; a cap stops a rambling answer from costing time and money.
-        max_tokens: 250,
+        max_tokens: 200,
         messages: [
           { role: "system", content: JUDGE_PROMPT },
           {

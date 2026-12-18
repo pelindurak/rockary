@@ -13,7 +13,7 @@ RATED = {
     "rating_id": "r1",
     "overall": 8.7,
     "medal": "gold",
-    "scores": {"shape": 9.1, "color": 8.0, "size": 10.0, "pattern": 7.6},
+    "scores": {"color": 8.0, "shape": 9.1, "texture": 8.4, "pattern": 7.6},
     "card_url": "https://example.test/cards/r1.png",
     "comment_hint": "Rock from beach. Me find.",
     "on_board": True,
@@ -111,7 +111,7 @@ class RockaryTest(unittest.TestCase):
     def test_photo_gives_score_medal_and_card(self):
         reply = self.say(photo=JPEG)
         self.assertIn("**Rockary score: 8.7 / 10. Gold medal.**", reply)
-        self.assertIn("Shape 9.1 · Color 8.0 · Size 10 · Pattern 7.6", reply)
+        self.assertIn("Color 8.0 · Shape 9.1 · Texture 8.4 · Pattern 7.6", reply)
         self.assertIn(RATED["card_url"], reply)
         self.assertEqual(self.api.calls[0][1]["mime_type"], "image/jpeg")
         self.assertEqual(self.step(), "name")

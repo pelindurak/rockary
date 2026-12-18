@@ -13,10 +13,11 @@ async function photo(width = 800, height = 600, format: "jpeg" | "png" | "webp" 
 
 const ROCK: Verdict = {
   kind: "rock",
-  shape: 9.1,
   color: 8.0,
+  shape: 9.1,
+  texture: 8.4,
   pattern: 7.6,
-  sizeCm: 6.5,
+  damage: "none",
   rockBox: { x: 0.3, y: 0.3, w: 0.4, h: 0.4 },
   commentHint: "Rock from beach. Me find.",
 };
@@ -101,10 +102,9 @@ describe("rate", () => {
     const r = await rate({ body: await body(), source: "web", clientKey: "ip1" }, deps());
     expect(r).toMatchObject({
       status: "ok",
-      overall: 8.7,
+      overall: 8.3,
       medal: "gold",
-      scores: { shape: 9.1, color: 8, size: 10, pattern: 7.6 },
-      size_cm: 6.5,
+      scores: { color: 8, shape: 9.1, texture: 8.4, pattern: 7.6 },
       comment_hint: "Rock from beach. Me find.",
       on_board: true,
       rank: 12,
@@ -122,7 +122,7 @@ describe("rate", () => {
   });
 
   it("never puts a bad rock on the board", async () => {
-    const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps({ ...ROCK, shape: 1, color: 1, pattern: 1 }));
+    const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps({ ...ROCK, color: 1, shape: 1, texture: 1, pattern: 1 }));
     expect(r).toMatchObject({ status: "ok", medal: "bad_rock", on_board: false, rank: null, edit_token: null });
     expect(store.offers).toHaveLength(0);
   });
@@ -244,7 +244,7 @@ describe("rate", () => {
     expect(gold).toMatchObject({ audio_url: "https://rockary.test/jingles/jingle-gold.mp3" });
     const bad = await rate(
       { body: { image_base64: (await photo(640, 480, "png")).toString("base64") }, source: "web", clientKey: "ip" },
-      deps({ ...ROCK, shape: 1, color: 1, pattern: 1 }, { hasJingle: () => true }),
+      deps({ ...ROCK, color: 1, shape: 1, texture: 1, pattern: 1 }, { hasJingle: () => true }),
     );
     expect(bad).toMatchObject({ medal: "bad_rock", audio_url: null });
   });

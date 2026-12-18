@@ -119,7 +119,7 @@ There is no joining step: the rock is already on the leaderboard, with the name 
 
 ### 3.8 How scoring works (small modal or section)
 Plain text:
-- Rockary looks at your rock's shape, color, size and pattern and scores it out of 10.
+- Rockary looks at your rock's color, shape, texture and pattern and scores it out of 10.
 - Great rocks earn a medal. Not every rock does.
 - Tips for a great photo:
   - Use good light and a plain background.
@@ -128,7 +128,7 @@ Plain text:
   - One rock per photo.
 - No faces in photos, please. Photos on the leaderboard are public.
 
-Do not show the scoring weights, size ranges or medal score levels anywhere on the site.
+Do not show the scoring weights, scoring rules or medal score levels anywhere on the site.
 
 ### 3.9 Error states (any screen)
 Use the API's `message` exactly when there is one. Otherwise:

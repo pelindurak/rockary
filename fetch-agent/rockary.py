@@ -26,8 +26,10 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024
 UPLOAD_SECONDS = 8
 IMAGE_DOWNLOAD_SECONDS = 5
 
+SCORE_NAMES = ("color", "shape", "texture", "pattern")
+
 INTRO = (
-    "I'm Rockary. Send me a photo of a rock and I'll rate its shape, color, size "
+    "I'm Rockary. Send me a photo of a rock and I'll rate its color, shape, texture "
     "and pattern out of 10. Great rocks earn a medal."
 )
 CHAT_TIMEOUT_SECONDS = 8
@@ -35,7 +37,7 @@ CHAT_MODEL = "asi1-mini"
 CHAT_PROMPT = """You are Rockary, a friendly old stone collector who loves rocks. You live inside a chat and run a rock rating game.
 Speak warmly and simply, with a little rock-collector charm (pebbles, riverbeds, quartz, "a fine find"). Keep replies to 1-3 short sentences. No lists, no markdown, no emojis.
 How the game works, in case the user asks:
-- The user sends a photo of one rock. You rate its shape, color, size and pattern out of 10 and give an overall score.
+- The user sends a photo of one rock. You rate its color, shape, texture and pattern out of 10 and give an overall score.
 - Great rocks earn a medal (gold, silver, bronze). Poor ones get a bad rock verdict.
 - Rocks that score well go on the public leaderboard on the Rockary website by themselves. The user can then add 3 letters as a name and a short note about where they found it.
 - The website shows each rock's card with its photo and scores, and the top 100 leaderboard.
@@ -190,7 +192,7 @@ def rock_note(rock):
     if not rock:
         return None
     scores = rock["scores"]
-    parts = ", ".join(f"{name} {_number(scores[name])}" for name in ("shape", "color", "size", "pattern"))
+    parts = ", ".join(f"{name} {_number(scores[name])}" for name in SCORE_NAMES if name in scores)
     medal = "bad rock, no medal" if rock["medal"] == "bad_rock" else f"{rock['medal']} medal"
     note = f"The user's latest rock (the only one you remember): overall {_number(rock['overall'])} / 10, {medal}; {parts}."
     if rock.get("rank"):
@@ -298,7 +300,8 @@ def format_result(reply):
     scores = reply["scores"]
     line = " · ".join(
         f"{name.title()} {_number(scores[name])}"
-        for name in ("shape", "color", "size", "pattern")
+        for name in SCORE_NAMES
+        if name in scores
     )
     overall = _number(reply["overall"])
     if reply["medal"] == "bad_rock":

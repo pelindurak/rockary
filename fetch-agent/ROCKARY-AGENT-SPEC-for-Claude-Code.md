@@ -97,7 +97,7 @@ Note: ASI:One may add extra context around the user's text. When reading a name 
 Send the user's text to asi1-mini (`POST https://api.asi1.ai/v1/chat/completions`, model `asi1-mini`) with a system prompt (`CHAT_PROMPT` in `rockary.py`) that makes the agent a friendly stone collector. Return the model's reply. This covers "hi", small talk and questions like "how does this work?".
 
 The prompt explains the flow in natural language so the model can answer questions about it:
-- Send a photo of one rock; Rockary rates shape, color, size and pattern out of 10.
+- Send a photo of one rock; Rockary rates color, shape, texture and pattern out of 10.
 - Great rocks earn a medal.
 - Rocks that score well go on the public leaderboard on the Rockary website by themselves; the owner can then add 3-letter initials and a short note. The website shows each rock's card and the top 100.
 - Photos must show a real rock, in focus, with no faces.
@@ -109,7 +109,7 @@ Rules for the chat call:
 - Fall back to the fixed intro below if the key is missing, the call fails or times out, or the text is empty.
 
 ```
-I'm Rockary. Send me a photo of a rock and I'll rate its shape, color, size and pattern out of 10. Great rocks earn a medal.
+I'm Rockary. Send me a photo of a rock and I'll rate its color, shape, texture and pattern out of 10. Great rocks earn a medal.
 ```
 
 ### B. Photo received → call /rate
@@ -135,7 +135,7 @@ Rockary: The rock judge took too long. Please send the photo again.
 ![Your rock wearing its medal]({card_url})
 
 **Rockary score: {overall} / 10. {Medal} medal.**
-Shape {shape} · Color {color} · Size {size} · Pattern {pattern}
+Color {color} · Shape {shape} · Texture {texture} · Pattern {pattern}
 
 [Download your rock]({card_url})
 ```
@@ -146,7 +146,7 @@ Shape {shape} · Color {color} · Size {size} · Pattern {pattern}
 ![Your rock]({card_url})
 
 **Rockary score: {overall} / 10. Bad rock.**
-Shape {shape} · Color {color} · Size {size} · Pattern {pattern}
+Color {color} · Shape {shape} · Texture {texture} · Pattern {pattern}
 
 Send another photo to try a new rock.
 ```
@@ -208,7 +208,7 @@ At most 10 photos per hour per sender. Over the limit: "Rockary: Too many rocks 
   - What it does, in 3 plain sentences. Not every rock gets a medal.
   - Example prompts: "Rate my rock" (with a photo), "How does my rock look?", "Is this a good rock?", "Rate this stone", "Rate my pebble".
   - Tips for a good photo.
-  - Do not publish the scoring weights, size ranges or medal score levels.
+  - Do not publish the scoring weights, scoring rules or medal score levels.
   - The link to the website and leaderboard.
   - Privacy note: no faces; leaderboard photos are public.
 - Avatar: the gold medal graphic.

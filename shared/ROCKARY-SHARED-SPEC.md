@@ -35,33 +35,25 @@ Rockary has two front doors:
 
 Send this as the system message. Send the photo as the user message with the text "Judge this rock."
 
-```
-You are the judge for Rockary, a rock rating game.
-Look at the photo and return ONLY a JSON object with these keys:
+The prompt is built in code (`website/lib/judge.ts`) from the reject rules and the full text of `ROCK-SCORING-RULES.md` at the repo root. Edit that file to change how rocks are judged. The model must return ONLY this JSON, with no explanation:
 
+```
 {
   "reject_code": null | "not_rock" | "unsafe" | "face_visible" | "too_blurry" | "too_dark" | "many_rocks",
-  "shape": number,        // 0-10, one decimal. 10 = very round and smooth, like a river pebble. Lumpy or jagged = low.
-  "color": number,        // 0-10, one decimal. Plain grey or brown = 3-4. Several colors, rich or unusual colors = high.
-  "pattern": number,      // 0-10, one decimal. No marks = 2-3. Bands, veins, speckles, crystals, fossils, rings = high.
-  "size_cm": number | null, // best guess of the rock's longest side in cm, using hands, coins, shoes, grass, tiles etc. for scale. null if there is no clue.
+  "color": number,        // 0-10, one decimal
+  "shape": number,        // 0-10, one decimal
+  "texture": number,      // 0-10, one decimal
+  "pattern": number,      // 0-10, one decimal
+  "damage": "none" | "minor" | "major",   // rule G1
   "rock_box": { "x": number, "y": number, "w": number, "h": number } | null,
-                          // the rock's position in the photo as fractions of the image (0-1), x,y = top-left corner
-  "comment_hint": string  // max 5 words, max 50 characters, caveman style, about WHERE the rock was found,
-                          // guessed from the background. Example: "Rock from beach. Me find."
+  "comment_hint": string  // max 5 words, max 50 characters, caveman style, about WHERE the rock was found
 }
-
-Reject rules (set reject_code, other fields may be 0 or null):
-- not_rock: the main subject is not a natural rock, stone, pebble or mineral. Jewelry, cut gems in settings, toys, food, rock-shaped objects, buildings and drawings are not rocks.
-- unsafe: nudity, gore, hate symbols, rude gestures, or rude or hateful text.
-- face_visible: a human face is clearly visible.
-- too_blurry: the rock can't be judged because the photo is blurry.
-- too_dark: the rock can't be judged because the photo is too dark.
-- many_rocks: there is no single main rock.
-
-Judge only the main rock. Ignore the background when scoring.
-Be consistent: the same photo must always get the same scores.
 ```
+
+Reject rules (set reject_code, other fields may be 0, "none" or null):
+- not_rock, unsafe, face_visible, too_blurry, too_dark, many_rocks: as listed in `judge.ts`.
+
+The AI gives category scores and the damage level only. Code computes the final score.
 
 If the model returns invalid JSON or a `reject_code` not on the list, treat it as rejected with code `other`.
 
@@ -71,20 +63,9 @@ If the model returns invalid JSON or a `reject_code` not on the list, treat it a
 
 Round every value to one decimal.
 
-**Shape, color, pattern:** taken from the AI, clamped to 0–10.
+**Color, shape, texture, pattern:** taken from the AI, clamped to 0–10. There is no size score.
 
-**Size:** the AI gives `size_cm`, and code turns it into a score.
-
-| size_cm | Size score |
-|---|---|
-| null (unknown) | 6.0 |
-| under 4 | rises in a line from 2.0 at 1 cm to 10 at 4 cm. Under 1 cm keeps falling, never below 0 |
-| 4 to 10 | 10.0 |
-| over 10 | falls in a line from 10 at 10 cm to 2.0 at 40 cm, never below 0 |
-
-Formulas: under 4 → `2 + (cm - 1) * 8/3`; over 10 → `10 - (cm - 10) * 8/30`; clamp to 0–10.
-
-**Overall:** the average of the four scores (25% each), rounded to one decimal.
+**Overall:** the weighted average `0.30 × color + 0.25 × shape + 0.25 × texture + 0.20 × pattern`, then the damage cap (`minor` max 6, `major` max 4; a cap only lowers the score), rounded to one decimal. The full rules are in `ROCK-SCORING-RULES.md`.
 
 **Medal** (uses the rounded overall):
 
@@ -149,8 +130,7 @@ Response when accepted:
   "rating_id": "uuid",
   "overall": 8.7,
   "medal": "gold",
-  "scores": { "shape": 9.1, "color": 8.0, "size": 10.0, "pattern": 7.6 },
-  "size_cm": 6.5,
+  "scores": { "color": 8.0, "shape": 9.1, "texture": 8.4, "pattern": 7.6 },
   "card_url": "https://.../cards/<rating_id>.jpg",
   "audio_url": "https://.../jingles/jingle-gold.mp3 or null",
   "comment_hint": "Rock from beach. Me find.",
@@ -244,7 +224,7 @@ Returns visible entries only, best first:
 | GET | /api/admin/entries | All entries, including hidden ones, with `hidden` and `source` |
 | POST | /api/admin/entries/:id/hide | Body `{ "hidden": true/false }`. Hide or unhide |
 | DELETE | /api/admin/entries/:id | Permanently deletes the entry, its rating row and its images |
-| GET | /api/admin/export.csv | CSV of all entries: entry_id, rank, initials, overall, medal, shape, color, size, pattern, comment, source, hidden, created_at, card_url |
+| GET | /api/admin/export.csv | CSV of all entries: entry_id, rank, initials, overall, medal, color, shape, texture, pattern, comment, source, hidden, created_at, card_url |
 | GET | /api/admin/rejections | Last 200 rejections: time, reject_code, source (no images kept) |
 
 ---
@@ -312,7 +292,7 @@ Variants:
 
 ## 10. Data
 
-**ratings**: id, image_hash (unique), source (web/asi1), shape, color, size, pattern, size_cm, overall, medal, rock_box (json), comment_hint, card_path, card_kind (ai/composite), claim_token_hash and claim_expires_at (the edit token hash and its expiry), claimed (bool, true once the rating has an entry), created_at
+**ratings**: id, image_hash (unique), source (web/asi1), color, shape, texture, pattern, overall, medal, rock_box (json), comment_hint, card_path, card_kind (ai/composite), claim_token_hash and claim_expires_at (the edit token hash and its expiry), claimed (bool, true once the rating has an entry), created_at
 
 **leaderboard_entries**: id, rating_id (unique), initials (3 letters A–Z, or `???` until the owner sets a name), comment, overall, medal, hidden (bool, default false), created_at
 
