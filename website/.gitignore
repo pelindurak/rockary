@@ -1,0 +1,6 @@
+.next/
+next-env.d.ts
+*.tsbuildinfo
+# Copied from ../shared by scripts/copy-shared.mjs
+assets/
+public/jingles/

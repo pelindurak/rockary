@@ -1,0 +1,61 @@
+-- Rockary database: shared spec section 10.
+-- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
+
+create table if not exists ratings (
+  id uuid primary key,
+  image_hash text not null unique,
+  source text not null check (source in ('web', 'asi1')),
+  shape numeric(3,1) not null,
+  color numeric(3,1) not null,
+  size numeric(3,1) not null,
+  pattern numeric(3,1) not null,
+  size_cm numeric(6,1),
+  overall numeric(3,1) not null,
+  medal text not null check (medal in ('diamond', 'gold', 'silver', 'bronze', 'bad_rock')),
+  rock_box jsonb,
+  comment_hint text not null,
+  card_path text not null,
+  card_kind text not null default 'composite' check (card_kind in ('ai', 'composite')),
+  claim_token_hash text,
+  claim_expires_at timestamptz,
+  claimed boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists leaderboard_entries (
+  id uuid primary key default gen_random_uuid(),
+  rating_id uuid not null unique references ratings(id) on delete cascade,
+  initials text not null check (initials ~ '^[A-Z]{3}$'),
+  comment text not null,
+  overall numeric(3,1) not null,
+  medal text not null,
+  hidden boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists leaderboard_rank on leaderboard_entries (hidden, overall desc, created_at asc);
+
+create table if not exists rejections (
+  id bigint generated always as identity primary key,
+  reject_code text not null,
+  source text not null,
+  created_at timestamptz not null default now()
+);
+
+-- Rate limits (shared spec section 12). Buckets hold hashed IPs, never raw ones.
+create table if not exists rate_hits (
+  id bigint generated always as identity primary key,
+  bucket text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists rate_hits_bucket on rate_hits (bucket, created_at);
+
+-- Only the server (service role key) touches these tables. No public access.
+alter table ratings enable row level security;
+alter table leaderboard_entries enable row level security;
+alter table rejections enable row level security;
+alter table rate_hits enable row level security;
+
+-- Public bucket for card images.
+insert into storage.buckets (id, name, public)
+values ('cards', 'cards', true)
+on conflict (id) do update set public = true;

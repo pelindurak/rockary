@@ -1,0 +1,108 @@
+// The composite card: shared spec section 8b. The rock "wears" a medal PNG.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import sharp, { type OverlayOptions } from "sharp";
+import type { RockBox } from "./judge";
+import type { Medal } from "./scoring";
+
+export const CARD_SIZE = 1080;
+
+const MEDAL_FILES: Record<Medal, string> = {
+  diamond: "medal-diamond.png",
+  gold: "medal-gold.png",
+  silver: "medal-silver.png",
+  bronze: "medal-bronze.png",
+  bad_rock: "medal-bad-rock.png",
+};
+
+const PLACEHOLDER_COLORS: Record<Medal, { ribbon: string; medal: string }> = {
+  diamond: { ribbon: "#3b6fd1", medal: "#bfe6ff" },
+  gold: { ribbon: "#c0392b", medal: "#f2c230" },
+  silver: { ribbon: "#2c5aa0", medal: "#c9ced6" },
+  bronze: { ribbon: "#1f7a4d", medal: "#c27c3e" },
+  bad_rock: { ribbon: "#9a9a9a", medal: "#6e6e6e" },
+};
+
+/** A simple V-ribbon medal, used until the real PNGs are in shared/medals/. */
+function placeholderSvg(medal: Medal): Buffer {
+  const c = PLACEHOLDER_COLORS[medal];
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
+  <polyline points="40,0 512,700 984,0" fill="none" stroke="${c.ribbon}" stroke-width="90" stroke-linejoin="round"/>
+  <circle cx="512" cy="820" r="170" fill="${c.medal}" stroke="#00000033" stroke-width="12"/>
+  <circle cx="512" cy="820" r="120" fill="none" stroke="#ffffff66" stroke-width="10"/>
+</svg>`);
+}
+
+const medalCache = new Map<Medal, Buffer>();
+
+export async function medalImage(medal: Medal): Promise<Buffer> {
+  const cached = medalCache.get(medal);
+  if (cached) return cached;
+  const file = join(process.cwd(), "assets", "medals", MEDAL_FILES[medal]);
+  const image = existsSync(file) ? readFileSync(file) : await sharp(placeholderSvg(medal)).png().toBuffer();
+  medalCache.set(medal, image);
+  return image;
+}
+
+interface Placement {
+  left: number;
+  top: number;
+  width: number;
+}
+
+/** Where the medal goes on the 1080 card, given the rock's box in the original image. */
+export function placeMedal(width: number, height: number, box: RockBox | null): { crop: { left: number; top: number; side: number }; medal: Placement } {
+  const side = Math.min(width, height);
+  const cx = box ? (box.x + box.w / 2) * width : width / 2;
+  const cy = box ? (box.y + box.h / 2) * height : height / 2;
+  const left = Math.round(Math.min(Math.max(cx - side / 2, 0), width - side));
+  const top = Math.round(Math.min(Math.max(cy - side / 2, 0), height - side));
+  const crop = { left, top, side };
+  const scale = CARD_SIZE / side;
+
+  if (!box || box.w < 0.15) {
+    const w = Math.round(0.45 * CARD_SIZE);
+    return { crop, medal: { width: w, left: Math.round((CARD_SIZE - w) / 2), top: Math.round(0.62 * CARD_SIZE - w / 2) } };
+  }
+
+  const bx = (box.x * width - left) * scale;
+  const by = (box.y * height - top) * scale;
+  const bw = box.w * width * scale;
+  const bh = box.h * height * scale;
+  const w = Math.max(40, Math.round(Math.min(1.1 * bw, 2 * CARD_SIZE)));
+  return { crop, medal: { width: w, left: Math.round(bx + bw / 2 - w / 2), top: Math.round(by + 0.05 * bh) } };
+}
+
+/**
+ * Make the 1080x1080 PNG card. `photo` must already be upright (EXIF rotation applied),
+ * because the rock box was measured on the upright image.
+ */
+export async function makeCompositeCard(photo: Buffer, box: RockBox | null, medal: Medal): Promise<Buffer> {
+  const meta = await sharp(photo).metadata();
+  const width = meta.width!;
+  const height = meta.height!;
+  const { crop, medal: m } = placeMedal(width, height, box);
+
+  const base = sharp(photo)
+    .extract({ left: crop.left, top: crop.top, width: crop.side, height: crop.side })
+    .resize(CARD_SIZE, CARD_SIZE);
+
+  // sharp can't place an overlay that hangs off the edge, so cut the medal to the visible part.
+  const scaled = await sharp(await medalImage(medal)).resize({ width: m.width }).png().toBuffer();
+  const sMeta = await sharp(scaled).metadata();
+  const mh = sMeta.height!;
+  const visLeft = Math.max(m.left, 0);
+  const visTop = Math.max(m.top, 0);
+  const visRight = Math.min(m.left + m.width, CARD_SIZE);
+  const visBottom = Math.min(m.top + mh, CARD_SIZE);
+
+  const layers: OverlayOptions[] = [];
+  if (visRight > visLeft && visBottom > visTop) {
+    const piece = await sharp(scaled)
+      .extract({ left: visLeft - m.left, top: visTop - m.top, width: visRight - visLeft, height: visBottom - visTop })
+      .png()
+      .toBuffer();
+    layers.push({ input: piece, left: visLeft, top: visTop });
+  }
+  return base.composite(layers).png().toBuffer();
+}

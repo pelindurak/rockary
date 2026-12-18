@@ -1,0 +1,28 @@
+{
+  "name": "rockary-website",
+  "private": true,
+  "scripts": {
+    "copy-shared": "node scripts/copy-shared.mjs",
+    "predev": "node scripts/copy-shared.mjs",
+    "prebuild": "node scripts/copy-shared.mjs",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12"
+  }
+}

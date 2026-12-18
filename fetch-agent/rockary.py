@@ -160,6 +160,9 @@ async def _rate(storage, sender, fetch_image, api):
     except Exception:
         return BAD_IMAGE_TEXT
 
+    # Photo size only (no content or sender), to check Vercel's ~4.5 MB request limit.
+    print(f"Rockary photo: {mime_type}, {len(image) // 1024} KB, {len(image) * 4 // 3 // 1024} KB as base64")
+
     reply = await asyncio.to_thread(
         api,
         "/rate",
