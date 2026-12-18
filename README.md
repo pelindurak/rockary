@@ -9,7 +9,7 @@ Built for Merry Shipmas, starting from [nerdconf/shipmas-starter](https://github
 | [`fetch-agent/`](fetch-agent/) | The ASI:One agent, hosted on Agentverse, and its [spec](fetch-agent/ROCKARY-AGENT-SPEC-for-Claude-Code.md) |
 | [`website/`](website/) | The website and Rating API on Vercel and Supabase, and its [spec](website/ROCKARY-WEBSITE-SPEC.md) |
 | [`shared/`](shared/) | What both sides use: the [shared spec](shared/ROCKARY-SHARED-SPEC.md), the name blocklist and the medal images |
-| [`ai-system/`](ai-system/) | Planning files from the starter |
+| Root files | `PLAN.md` (current plan and next milestone), `SHIP-LOG.md` (version history), `NEXT-30-DAYS.md` (post-launch plan), `AGENTS.md` (rules for coding agents) |
 
 The website's Rating API does all the rating. The agent only calls it.
 

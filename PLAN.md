@@ -35,6 +35,7 @@ Describe the exact path a first-time visitor or judge takes with zero login wall
 
 ## Next 1 Milestone
 
+- **Status (2026-12-18):** Agent, Rating API code, tests and medal images are built and committed. Still to do: deploy the API to Vercel, point the agent at it, and run the incognito ASI:One test. Submission closes Sat 19 Dec 23:59 PT.
 - **Goal:** A rock photo sent in ASI:One gets a real score and card back from the live Rating API (`POST /api/rate` on Vercel)
 - **User signal behind it:** None yet. This is the first working link.
 - **Done when:** In an incognito window, the ASI:One link opens Rockary (not the general assistant), a rock photo gets its score and card in under 15 seconds, and the Agentverse profile returns HTTP 200
