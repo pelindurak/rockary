@@ -8,7 +8,7 @@ Keep this file short and current. Your coding agent reads it before every change
 - **One-line pitch:** Anyone who picks up rocks sends a photo and gets a score out of 10. Great rocks earn a medal and a shot at the global top 100.
 - **Working public URL:** Site and Rating API live at https://rockary.vercel.app. Agentverse profile is live: https://agentverse.ai/agents/details/agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u/profile (ASI:One link not verified in incognito yet)
 - **Team (1 to 2 builders):** @pelin + @adam-2
-  - **@pelin:** Fetch.ai agent on Agentverse / ASI:One (`fetch-agent/`), the medal images (`shared/medals/`) and jingles (`shared/jingles/`), and the Rating API backend with Claude Code (`website/api/`)
+  - **@pelin:** Fetch.ai agent on Agentverse / ASI:One (`fetch-agent/`), the medal images (`shared/medals/`) and jingles (`shared/jingles/`), and the Rating API backend with Claude Code (`website/app/api/` and `website/lib/`)
   - **@adam-2:** website front end, including the leaderboard page, with Claude Code (`website/`)
   - **Hosting:** website and Rating API on Vercel; database and card storage on Supabase
 - **Main Challenge:** Get your agent hired (`fetch-hired`)
