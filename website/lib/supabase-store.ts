@@ -163,6 +163,7 @@ export async function listBoard(limit = BOARD_SIZE): Promise<BoardRow[]> {
     const rating = Array.isArray(r.ratings) ? r.ratings[0] : r.ratings;
     if (!rating) return [];
     const { ratings: _ratings, ...rest } = r;
-    return [{ ...rest, overall: Number(r.overall), card_path: rating.card_path }];
+    // An entry nobody named is stored as '???' (that marks it as still open); show it as ROK.
+    return [{ ...rest, initials: r.initials === "???" ? "ROK" : r.initials, overall: Number(r.overall), card_path: rating.card_path }];
   });
 }
