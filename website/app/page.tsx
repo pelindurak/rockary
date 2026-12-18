@@ -28,12 +28,14 @@ export default function Home() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [top, setTop] = useState<Entry[]>([]);
 
-  useEffect(() => {
-    fetch("/api/leaderboard")
-      .then((r) => (r.ok ? r.json() : { entries: [] }))
-      .then((data) => setTop((data.entries ?? []).slice(0, 10)))
+  function loadTop() {
+    fetch("/api/leaderboard", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && setTop((data.entries ?? []).slice(0, 10)))
       .catch(() => undefined);
-  }, []);
+  }
+
+  useEffect(loadTop, []);
 
   async function onPick(file: File | undefined) {
     if (!file) return;
@@ -46,7 +48,9 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image_base64: await blobToBase64(small) }),
       });
-      setReply(await response.json());
+      const next: RateReply = await response.json();
+      setReply(next);
+      if (next.status === "ok" && next.on_board) loadTop();
     } catch {
       setReply({ status: "error", message: "Could not read that photo. Try a JPG, PNG or WebP." });
     } finally {
@@ -111,6 +115,7 @@ export default function Home() {
           rank={reply.rank ?? null}
           expiresAt={reply.edit_expires_at ?? null}
           hint={reply.comment_hint ?? "Me find rock."}
+          onSaved={loadTop}
         />
       )}
       {reply && reply.status !== "ok" && (

@@ -10,6 +10,7 @@ interface Props {
   rank: number | null;
   expiresAt: string | null;
   hint: string;
+  onSaved?: () => void;
 }
 
 function minutesLeft(expiresAt: string | null): number | null {
@@ -17,7 +18,7 @@ function minutesLeft(expiresAt: string | null): number | null {
   return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 60_000));
 }
 
-export default function EntryPanel({ ratingId, editToken, entryId, rank, expiresAt, hint }: Props) {
+export default function EntryPanel({ ratingId, editToken, entryId, rank, expiresAt, hint, onSaved }: Props) {
   const [name, setName] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,6 +53,7 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
       const reply = await response.json();
       if (reply.status === "ok") {
         setSaved({ rank: reply.rank, entryId: reply.entry_id });
+        onSaved?.();
         setBusy(false);
         return;
       }
