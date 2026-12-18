@@ -1,7 +1,5 @@
 // POST /api/rate logic: shared spec section 6. All I/O comes in through `deps`, so it can be tested.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import sharp from "sharp";
 import { makeCompositeCard } from "./card";
 import { EDIT_MINUTES, hashToken } from "./entry";
@@ -132,9 +130,6 @@ export const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 export interface Deps {
   store: Store;
   judge: (jpeg: Buffer, timeoutMs: number) => Promise<Verdict>;
-  /** Public base URL of the site, for jingle links. */
-  siteUrl: string;
-  hasJingle?: (medal: Medal) => boolean;
   /** Receives one line of step timings per rating. */
   log?: (line: string) => void;
   /** Hosts the server may download `image_url` photos from (agent only). Empty means none. */
@@ -163,7 +158,6 @@ export type RateResponse =
       medal: Medal;
       scores: Scores;
       card_url: string;
-      audio_url: string | null;
       comment_hint: string;
       /** True when the rock is on the leaderboard (it is added at once if it makes the top 100). */
       on_board: boolean;
@@ -196,10 +190,6 @@ export function readImage(body: unknown): Buffer | null {
   const data = Buffer.from(b64.replace(/^data:[^,]*,/, ""), "base64");
   if (data.length === 0 || data.length > MAX_IMAGE_BYTES) return null;
   return sniffMime(data) ? data : null;
-}
-
-function defaultHasJingle(medal: Medal): boolean {
-  return existsSync(join(process.cwd(), "assets", "jingles", `jingle-${medal.replace("_", "-")}.mp3`));
 }
 
 interface EditOffer {
@@ -235,9 +225,6 @@ async function boardFor(row: RatingRow, deps: Deps): Promise<BoardStanding> {
 }
 
 function okReply(row: RatingRow, deps: Deps, standing: BoardStanding): RateResponse {
-  const hasJingle = deps.hasJingle ?? defaultHasJingle;
-  const jingle =
-    row.medal !== "bad_rock" && hasJingle(row.medal) ? `${deps.siteUrl}/jingles/jingle-${row.medal}.mp3` : null;
   return {
     status: "ok",
     rating_id: row.id,
@@ -246,7 +233,6 @@ function okReply(row: RatingRow, deps: Deps, standing: BoardStanding): RateRespo
     // Old ratings have no texture score; show their overall so the numbers stay sensible.
     scores: { color: row.color, shape: row.shape, texture: row.texture ?? row.overall, pattern: row.pattern },
     card_url: deps.store.cardUrl(row.card_path),
-    audio_url: jingle,
     comment_hint: row.comment_hint,
     on_board: standing.board !== null,
     rank: standing.board?.rank ?? null,

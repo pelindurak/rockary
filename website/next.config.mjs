@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // The medal images and jingles are read from disk by the API routes.
+  // The medal images are read from disk by the API routes.
   outputFileTracingIncludes: {
     "/api/**/*": ["./assets/**/*"],
   },

@@ -78,8 +78,6 @@ let judgeCalls: number;
 function deps(verdict: Verdict | Error = ROCK, extra: Partial<Deps> = {}): Deps {
   return {
     store,
-    siteUrl: "https://rockary.test",
-    hasJingle: () => false,
     judge: async () => {
       judgeCalls++;
       if (verdict instanceof Error) throw verdict;
@@ -109,7 +107,6 @@ describe("rate", () => {
       on_board: true,
       rank: 12,
       entry_id: "e1",
-      audio_url: null,
     });
     if (r.status !== "ok") throw new Error();
     // The server stores only the hash of the edit token, never the token.
@@ -237,16 +234,6 @@ describe("rate", () => {
     expect(await rate({ body: b, source: "web", clientKey: "ip" }, deps())).toMatchObject({ error_code: "rate_limited" });
     expect((await rate({ body: b, source: "web", clientKey: "other" }, deps())).status).toBe("ok");
     expect((await rate({ body: b, source: "asi1", clientKey: "ip" }, deps())).status).toBe("ok");
-  });
-
-  it("links the medal jingle when there is one, never for a bad rock", async () => {
-    const gold = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps(ROCK, { hasJingle: () => true }));
-    expect(gold).toMatchObject({ audio_url: "https://rockary.test/jingles/jingle-gold.mp3" });
-    const bad = await rate(
-      { body: { image_base64: (await photo(640, 480, "png")).toString("base64") }, source: "web", clientKey: "ip" },
-      deps({ ...ROCK, color: 1, shape: 1, texture: 1, pattern: 1 }, { hasJingle: () => true }),
-    );
-    expect(bad).toMatchObject({ medal: "bad_rock", audio_url: null });
   });
 });
 

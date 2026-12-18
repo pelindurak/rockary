@@ -16,9 +16,9 @@ There are no user accounts or logins. Only the admin page needs a key.
 
 Stack:
 - One Vercel project in this folder: a TypeScript + React front end, and the Rating API as server routes under `/api` (Node runtime).
-- Supabase: Postgres for the data, and Storage for the public `cards/` files. The server talks to Supabase with the service role key. The medal PNGs and jingles from `shared/` are served as static files. The browser never touches Supabase directly.
+- Supabase: Postgres for the data, and Storage for the public `cards/` files. The server talks to Supabase with the service role key. The medal PNGs from `shared/` are served as static files. The browser never touches Supabase directly.
 - sharp for cropping and the composite card.
-- MCPs from Shelled's Merry Shipmas list. Eye.Art (`https://eye.art/api/eye-mcp`) makes the AI card, called from the server routes with an MCP client. Sheep Music (`https://sheep.music/mcp`) was used once to make the medal jingles; it isn't called at runtime.
+- MCPs from Shelled's Merry Shipmas list. Eye.Art (`https://eye.art/api/eye-mcp`) makes the AI card, called from the server routes with an MCP client.
 - Server-side secrets (Vercel environment variables): `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IMAGE_GEN_API_KEY`. Optional settings: `CARD_MODE`, `PHOTO_HOSTS` (hosts the server may download agent photos from), `AI_IMAGE_SIDE` (size of the photo copy the AI sees), and the secret `CRON_SECRET` (for the daily cleanup route).
 
 Who builds what:
@@ -31,7 +31,7 @@ Build order:
 2. The AI card (shared spec 8a).
 3. The rating screens (3.1 to 3.5, 3.9).
 4. `GET /api/leaderboard`, `POST /api/entry`, the entry panel and the leaderboard page.
-5. The medal jingles (shared spec section 13), then the admin page.
+5. The admin page.
 
 ---
 
@@ -67,7 +67,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - One line: "Rate your rock. Earn a medal. Make the top 100."
 - Main button: "Upload a rock photo". On mobile it offers the camera or the photo library (`<input type="file" accept="image/*" capture="environment">` plus a library option).
 - The top 10 entries (rank, card thumbnail, initials, score, medal, comment), with a big "See the top 100" button underneath that opens the leaderboard.
-- Footer: "Also on ASI:One" with a link to the agent (`ASI_AGENT_URL`, set later), and a short "How scoring works" link that opens section 3.8.
+- Footer: "Also on ASI:One" with a link to the agent (`ASI_AGENT_URL`, set later).
 
 ### 3.2 Before upload (client side)
 - Convert any image (including iPhone HEIC if the browser can decode it) to JPEG with a canvas.
@@ -85,16 +85,15 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 
 ### 3.5 Result
 - Card image (the rock wearing its medal), large.
-- If `audio_url` is set, the medal jingle plays once when the result appears, if the browser allows it. A small sound button next to the score plays it again. Bad rocks have no jingle.
 - Overall score big: "8.7 / 10"
 - Medal name: "Gold medal" / "Silver medal" / "Bronze medal" / "Diamond medal"
-- The four scores as plain numbers in a row: Color 8.0 · Shape 9.1 · Texture 8.4 · Pattern 7.6
+- No sub-scores on the site: only the overall score is shown.
 - Button: "Download image". It downloads the card JPEG as `rockary-<score>.jpg`.
 - Button: "Rate another rock"
 - If `on_board` is true, show the entry panel (3.6) right below.
 
 **Bad rock** (`medal` = `bad_rock`):
-- Show the card (with the bad rock medal), the score, and the four scores.
+- Show the card (with the bad rock medal), and the score.
 - Instead of a medal name, show a big button: **"Bad rock"**. It takes the user back to upload. Small text under it: "Try another rock."
 - Bad rocks are never on the board, so they get no entry panel.
 
@@ -117,18 +116,8 @@ There is no joining step: the rock is already on the leaderboard, with the name 
 - Empty state: "No rocks yet. Be the first."
 - Data from `GET /api/leaderboard`. Refresh when the page opens.
 
-### 3.8 How scoring works (small modal or section)
-Plain text:
-- Rockary looks at your rock's color, shape, texture and pattern and scores it out of 10.
-- Great rocks earn a medal. Not every rock does.
-- Tips for a great photo:
-  - Use good light and a plain background.
-  - Fill most of the frame with the rock.
-  - Show off its best side: colors, bands, speckles, crystals or fossils.
-  - One rock per photo.
-- No faces in photos, please. Photos on the leaderboard are public.
-
-Do not show the scoring weights, scoring rules or medal score levels anywhere on the site.
+### 3.8 How scoring works (dropped)
+There is no "How scoring works" panel. Scoring stays a mystery: do not show the scoring weights, scoring rules, sub-scores or medal score levels anywhere on the site.
 
 ### 3.9 Error states (any screen)
 Use the API's `message` exactly when there is one. Otherwise:
@@ -155,11 +144,10 @@ Use the API's `message` exactly when there is one. Otherwise:
 1. Endpoints in shared spec section 6, with the exact messages listed there.
 2. AI call per shared spec sections 2–3. Scoring per section 4.
 3. Card image per section 8: the AI card first (`CARD_MODE=ai`), with the composite card as the fallback, using the medal PNGs from section 9 (stored as static assets).
-4. Medal jingle per section 13: return the static jingle URL for the medal.
-5. Leaderboard rules per section 7, data per section 10, blocklist per section 11, limits per section 12.
-6. A daily cleanup job (shared spec section 10): `GET /api/cron/cleanup`, run by Vercel Cron from `vercel.json`, protected by `CRON_SECRET`.
-7. CORS: allow the website's own origin. The agent calls server to server, so it needs no CORS.
-8. Never send any server secret (section 1) to the browser.
+4. Leaderboard rules per section 7, data per section 10, blocklist per section 11, limits per section 12.
+5. A daily cleanup job (shared spec section 10): `GET /api/cron/cleanup`, run by Vercel Cron from `vercel.json`, protected by `CRON_SECRET`.
+6. CORS: allow the website's own origin. The agent calls server to server, so it needs no CORS.
+7. Never send any server secret (section 1) to the browser.
 
 ---
 
@@ -172,8 +160,6 @@ Use the API's `message` exactly when there is one. Otherwise:
 - A very tall or wide photo: the card crops around the rock.
 - No `rock_box` from the AI: the card uses the fallback medal position.
 - The AI card is slow or fails: the composite card is used, and the reply still arrives on time.
-- No `audio_url` (bad rock): no jingle and no sound button.
-- The browser blocks autoplay: the result shows normally and the sound button still works.
 - Leaderboard with 0, 1 or exactly 100 entries.
 - An admin deletes an entry while someone is viewing it: the leaderboard reloads without it.
 
@@ -184,7 +170,6 @@ Use the API's `message` exactly when there is one. Otherwise:
 - [ ] A rock photo on a phone goes from upload to result in under 15 seconds.
 - [ ] A cookie, a mug, a selfie and a blurry photo all show the right short rejection text.
 - [ ] The card shows the rock wearing the right medal, with no text on the image, and downloads. With `CARD_MODE=ai`, most cards are AI-made and slow ones fall back to the composite.
-- [ ] A medal rock plays its medal's jingle on the result screen. A bad rock plays nothing.
 - [ ] A rock that makes the top 100 is on the leaderboard right after it is rated, whether it came from the website or ASI:One, and its owner can set a 3-letter name and comment.
 - [ ] A blocked name shows "Not a valid name."
 - [ ] The admin can hide, unhide, delete (with confirm) and download a CSV.

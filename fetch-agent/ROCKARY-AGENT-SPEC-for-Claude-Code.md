@@ -151,7 +151,6 @@ Color {color} · Shape {shape} · Texture {texture} · Pattern {pattern}
 Send another photo to try a new rock.
 ```
 
-**Jingle:** if the reply has an `audio_url` that is an https link (medal rocks only), add one line after the scores: `[Play your medal jingle]({audio_url})`. If it's null or missing, add nothing.
 
 **If `on_board` is true**, add to the same message: `Your rock is #{rank} on the Rockary leaderboard!` (there is no joining step: the API already added it, with the placeholder name `???`). If the reply also has an `edit_token`, add:
 ```

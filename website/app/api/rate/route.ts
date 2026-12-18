@@ -17,10 +17,6 @@ function clientKey(request: Request): string {
   return createHash("sha256").update(`rockary:${ip}`).digest("hex").slice(0, 32);
 }
 
-function siteUrl(request: Request): string {
-  return (process.env.SITE_URL || new URL(request.url).origin).replace(/\/$/, "");
-}
-
 function reply(body: RateResponse): Response {
   const status = body.status === "error" ? ERROR_STATUS[body.error_code] : 200;
   return Response.json(body, { status });
@@ -36,7 +32,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const result = await rate(
       { body, source: isAgent(request) ? "asi1" : "web", clientKey: clientKey(request) },
-      { store: supabaseStore, judge: judgeWithAsiOne, siteUrl: siteUrl(request), log: console.log, photoHosts: parseHosts(process.env.PHOTO_HOSTS) },
+      { store: supabaseStore, judge: judgeWithAsiOne, log: console.log, photoHosts: parseHosts(process.env.PHOTO_HOSTS) },
     );
     return reply(result);
   } catch (error) {

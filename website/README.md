@@ -1,6 +1,6 @@
 # Rockary website
 
-The website and the Rating API, built with Claude Code and hosted on Vercel. The database and card storage are on Supabase. Card images use Eye.Art and the medal jingles were made with Sheep Music, both MCPs from Shelled's Merry Shipmas list.
+The website and the Rating API, built with Claude Code and hosted on Vercel. The database and card storage are on Supabase. Card images use Eye.Art, an MCP from Shelled's Merry Shipmas list.
 
 Read [ROCKARY-WEBSITE-SPEC.md](ROCKARY-WEBSITE-SPEC.md) together with [`../shared/ROCKARY-SHARED-SPEC.md`](../shared/ROCKARY-SHARED-SPEC.md).
 

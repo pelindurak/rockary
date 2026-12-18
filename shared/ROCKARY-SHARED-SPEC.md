@@ -132,7 +132,6 @@ Response when accepted:
   "medal": "gold",
   "scores": { "color": 8.0, "shape": 9.1, "texture": 8.4, "pattern": 7.6 },
   "card_url": "https://.../cards/<rating_id>.jpg",
-  "audio_url": "https://.../jingles/jingle-gold.mp3 or null",
   "comment_hint": "Rock from beach. Me find.",
   "on_board": true,
   "rank": 12,
@@ -162,7 +161,7 @@ Behaviour:
 1. Compute the SHA-256 hash of the original image bytes. If that hash was rated before, return the stored result without calling the AI again (same photo = same score). A repeat checks the board again: if the rock is on it and still has the placeholder name, it gets a fresh edit token.
 2. Call the AI (sections 2–3). If rejected, log `{time, reject_code, source}` and return the rejection.
 3. Score it (section 4).
-4. Make the card image (section 8) and store it at a public URL. Pick the medal's jingle (section 13).
+4. Make the card image (section 8) and store it at a public URL.
 5. Save the rating row.
 6. Put the rock on the leaderboard if it qualifies (section 7). If its entry still has the placeholder name, create an edit token. Return the response. If the board step fails, the rating is still returned, with `on_board: false`.
 7. Target: the whole request finishes in under 12 seconds.
@@ -298,7 +297,7 @@ Variants:
 
 **rejections**: id, reject_code, source, created_at
 
-**Storage:** `cards/` (public), in Supabase Storage. Cards are public on purpose: ASI:One and the leaderboard show them by link. The medal PNGs and jingles are static files shipped with the website. Originals are not stored long term. Big photos from the agent wait in the private `uploads` bucket only until the server reads them, then are deleted.
+**Storage:** `cards/` (public), in Supabase Storage. Cards are public on purpose: ASI:One and the leaderboard show them by link. The medal PNGs are static files shipped with the website. Originals are not stored long term. Big photos from the agent wait in the private `uploads` bucket only until the server reads them, then are deleted.
 
 **rate_hits:** the rate-limit log. The `rate_allow` database function counts the last hour and records a hit in one call, and now and then deletes rows older than 2 hours so the table stays small. Cards made before the JPEG change are still `.png` files; each rating stores its own `card_path`.
 
@@ -321,12 +320,6 @@ Variants:
 
 ---
 
-## 13. Medal jingles (made once with Sheep Music)
+## 13. Medal jingles (dropped)
 
-A short celebration jingle for each medal. No words, no voice.
-
-- Four MP3s, 2 to 4 seconds each, made once with Sheep Music's music generation MCP (`https://sheep.music/mcp`) and kept in `shared/jingles/`: `jingle-diamond.mp3`, `jingle-gold.mp3`, `jingle-silver.mp3`, `jingle-bronze.mp3`.
-- Same style for all four, rising in excitement from bronze to diamond. Diamond is the biggest and sparkliest.
-- Bad rock gets no jingle.
-- `POST /api/rate` returns `audio_url` = the public URL of the jingle for the rock's medal, or `null` for a bad rock. Nothing is generated while rating, so audio never slows the reply.
-- Rejections and errors have no audio.
+Dropped: there are no medal jingles and `POST /api/rate` has no `audio_url`.
