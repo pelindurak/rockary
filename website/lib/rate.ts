@@ -192,24 +192,31 @@ export type UploadReply =
 
 /** Agent only: hands out a URL to upload a photo that is too big to send inside the request. */
 export async function requestUpload(store: Store): Promise<UploadReply> {
-  if (!(await store.allow("agent-upload", AGENT_LIMIT_PER_HOUR))) return errorReply("rate_limited") as UploadReply;
   const id = randomUUID();
-  const { url } = await store.createUpload(id);
-  return { status: "ok", image_path: id, upload_url: url };
+  // Two network calls that don't need each other, so run them together. If the limit says no, the link is just dropped.
+  const [allowed, slot] = await Promise.all([store.allow("agent-upload", AGENT_LIMIT_PER_HOUR), store.createUpload(id)]);
+  if (!allowed) return errorReply("rate_limited") as UploadReply;
+  return { status: "ok", image_path: id, upload_url: slot.url };
 }
 
 /**
  * The photo named by `image_path` (agent only), or null if it is missing, too big or not an image.
- * The upload is deleted as soon as it is read: the bytes are in memory, so nothing needs the file after.
+ * The upload starts being deleted as soon as it is read: the bytes are in memory, so nothing needs the file after.
  */
-async function readUploadedImage(body: unknown, source: Source, store: Store): Promise<Buffer | null> {
+async function readUploadedImage(
+  body: unknown,
+  source: Source,
+  store: Store,
+  cleanup: Promise<unknown>[],
+): Promise<Buffer | null> {
   const id = (body as Record<string, unknown>).image_path;
   if (source !== "asi1" || typeof id !== "string" || !UPLOAD_ID.test(id)) return null;
   let data: Buffer | null;
   try {
     data = await store.readUpload(id);
   } finally {
-    await store.deleteUpload(id).catch(() => undefined);
+    // Starts now but isn't waited for here; rate() waits for it before replying, so it can't be cut off.
+    cleanup.push(store.deleteUpload(id).catch(() => undefined));
   }
   if (!data || data.length === 0 || data.length > MAX_IMAGE_BYTES) return null;
   return sniffMime(data) ? data : null;
@@ -217,16 +224,23 @@ async function readUploadedImage(body: unknown, source: Source, store: Store): P
 
 export async function rate(req: RateRequest, deps: Deps): Promise<RateResponse> {
   const timer = stepTimer();
+  const cleanup: Promise<unknown>[] = [];
   try {
-    return await rateTimed(req, deps, timer);
+    return await rateTimed(req, deps, timer, cleanup);
   } finally {
+    await Promise.all(cleanup);
     deps.log?.(`rate timing ms ${JSON.stringify(timer.summary())}`);
   }
 }
 
-async function rateTimed(req: RateRequest, deps: Deps, t: Timer): Promise<RateResponse> {
+async function rateTimed(
+  req: RateRequest,
+  deps: Deps,
+  t: Timer,
+  cleanup: Promise<unknown>[],
+): Promise<RateResponse> {
   const isUpload = !!req.body && typeof req.body === "object" && "image_path" in (req.body as object);
-  const original = isUpload ? await readUploadedImage(req.body, req.source, deps.store) : readImage(req.body);
+  const original = isUpload ? await readUploadedImage(req.body, req.source, deps.store, cleanup) : readImage(req.body);
   t.mark("read");
   if (!original) return errorReply("bad_image");
 

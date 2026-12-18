@@ -166,8 +166,18 @@ def allow_photo(storage, sender, now=None):
 
 
 async def _rate(storage, sender, fetch_image, api, log=print, upload=put_upload):
+    started = time.monotonic()
+    steps = {}
+
+    def lap(name):
+        now = time.monotonic()
+        steps[name] = round((now - lap.last) * 1000)
+        lap.last = now
+
+    lap.last = started
     try:
         image = await asyncio.to_thread(fetch_image)
+        lap("download")
         mime_type = sniff_mime(image)
         if len(image) > MAX_IMAGE_BYTES:
             return TOO_BIG_TEXT
@@ -186,12 +196,17 @@ async def _rate(storage, sender, fetch_image, api, log=print, upload=put_upload)
     else:
         # Too big for the request: upload it to Supabase and send only its id.
         slot = await asyncio.to_thread(api, "/upload-url", {})
+        lap("upload_url")
         if slot.get("status") != "ok":
             return f"Rockary: {slot.get('message', 'Something went wrong. Please try again.')}"
         await asyncio.to_thread(upload, slot["upload_url"], image, mime_type)
+        lap("upload")
         body = {"image_path": slot["image_path"], "mime_type": mime_type}
 
     reply = await asyncio.to_thread(api, "/rate", body)
+    lap("rate")
+    # Step times only (no photo or sender), to find what is slow.
+    log(f"Rockary timing ms {steps}")
     if reply["status"] == "rejected":
         return f"Rockary: {reply['message']} Send another photo to try again."
     if reply["status"] != "ok":
