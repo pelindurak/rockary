@@ -1,5 +1,6 @@
 // POST /api/rate: shared spec section 6.
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
+import { isAgent } from "@/lib/agent-auth";
 import { judgeWithAsiOne } from "@/lib/judge";
 import { ERROR_STATUS } from "@/lib/messages";
 import { errorReply, rate, type RateResponse } from "@/lib/rate";
@@ -8,15 +9,6 @@ import { supabaseStore } from "@/lib/supabase-store";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 export const dynamic = "force-dynamic";
-
-function isAgent(request: Request): boolean {
-  const expected = process.env.AGENT_KEY;
-  const given = request.headers.get("x-agent-key");
-  if (!expected || !given) return false;
-  const a = createHash("sha256").update(given).digest();
-  const b = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(a, b);
-}
 
 function clientKey(request: Request): string {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -43,7 +35,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const result = await rate(
       { body, source: isAgent(request) ? "asi1" : "web", clientKey: clientKey(request) },
-      { store: supabaseStore, judge: judgeWithAsiOne, siteUrl: siteUrl(request) },
+      { store: supabaseStore, judge: judgeWithAsiOne, siteUrl: siteUrl(request), log: console.log },
     );
     return reply(result);
   } catch (error) {

@@ -49,6 +49,28 @@ create table if not exists rate_hits (
 );
 create index if not exists rate_hits_bucket on rate_hits (bucket, created_at);
 
+-- One call that counts the last hour and records the hit if allowed, and now and then clears old rows
+-- so the table can't grow forever. Replaces two separate round trips from the API.
+create or replace function rate_allow(p_bucket text, p_max int) returns boolean
+language plpgsql as $$
+declare
+  recent int;
+begin
+  if random() < 0.02 then
+    delete from rate_hits where created_at < now() - interval '2 hours';
+  end if;
+  select count(*) into recent from rate_hits
+    where bucket = p_bucket and created_at >= now() - interval '1 hour';
+  if recent >= p_max then
+    return false;
+  end if;
+  insert into rate_hits (bucket) values (p_bucket);
+  return true;
+end;
+$$;
+revoke execute on function rate_allow(text, int) from public, anon, authenticated;
+grant execute on function rate_allow(text, int) to service_role;
+
 -- Only the server (service role key) touches these tables. No public access.
 alter table ratings enable row level security;
 alter table leaderboard_entries enable row level security;
@@ -66,3 +88,11 @@ alter default privileges in schema public grant all on sequences to service_role
 insert into storage.buckets (id, name, public)
 values ('cards', 'cards', true)
 on conflict (id) do update set public = true;
+
+-- Private bucket for big photos the agent uploads straight to Supabase (deleted after rating).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('uploads', 'uploads', false, 8388608, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set
+  public = false,
+  file_size_limit = 8388608,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];

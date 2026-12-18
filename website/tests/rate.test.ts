@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CARD_SIZE, makeCompositeCard, placeMedal } from "../lib/card";
 import { JudgeTimeout, type Verdict } from "../lib/judge";
-import { PHOTO_MAX_BYTES, rate, shrinkPhoto, type Deps, type RatingRow, type Store } from "../lib/rate";
+import { AI_LONGEST_SIDE, PHOTO_MAX_BYTES, rate, requestUpload, shrinkPhoto, type Deps, type RatingRow, type Store } from "../lib/rate";
 
 async function photo(width = 800, height = 600, format: "jpeg" | "png" | "webp" = "jpeg"): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: { r: 120, g: 110, b: 100 } } })
@@ -47,6 +47,16 @@ class FakeStore implements Store {
   async logRejection(code: string) {
     this.rejections.push(code);
   }
+  uploads = new Map<string, Buffer>();
+  async createUpload(id: string) {
+    return { url: `https://upload.test/${id}` };
+  }
+  async readUpload(id: string) {
+    return this.uploads.get(id) ?? null;
+  }
+  async deleteUpload(id: string) {
+    this.uploads.delete(id);
+  }
 }
 
 let store: FakeStore;
@@ -88,9 +98,29 @@ describe("rate", () => {
       audio_url: null,
     });
     if (r.status !== "ok") throw new Error();
-    expect(r.card_url).toBe(`https://cdn.test/cards/${r.rating_id}.png`);
-    const card = await sharp(store.cards.get(`${r.rating_id}.png`)!).metadata();
-    expect([card.width, card.height, card.format]).toEqual([CARD_SIZE, CARD_SIZE, "png"]);
+    expect(r.card_url).toBe(`https://cdn.test/cards/${r.rating_id}.jpg`);
+    const card = await sharp(store.cards.get(`${r.rating_id}.jpg`)!).metadata();
+    expect([card.width, card.height, card.format]).toEqual([CARD_SIZE, CARD_SIZE, "jpeg"]);
+  });
+
+  it("shows the AI a smaller copy than the card uses", async () => {
+    let seen = 0;
+    const big = { image_base64: (await photo(3000, 2000)).toString("base64") };
+    const judge = async (jpeg: Buffer) => {
+      const m = await sharp(jpeg).metadata();
+      seen = Math.max(m.width!, m.height!);
+      return ROCK;
+    };
+    const r = await rate({ body: big, source: "web", clientKey: "ip" }, deps(ROCK, { judge }));
+    expect(r.status).toBe("ok");
+    expect(seen).toBe(AI_LONGEST_SIDE);
+  });
+
+  it("logs one timing line per rating with no photo data", async () => {
+    const lines: string[] = [];
+    await rate({ body: await body(), source: "web", clientKey: "ip" }, deps(ROCK, { log: (l) => lines.push(l) }));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^rate timing ms \{.*"ai":\d+.*"total":\d+/);
   });
 
   it("accepts PNG and WebP", async () => {
@@ -104,6 +134,16 @@ describe("rate", () => {
     const b = await body();
     const first = await rate({ body: b, source: "web", clientKey: "ip" }, deps());
     const second = await rate({ body: b, source: "asi1", clientKey: "ip" }, deps());
+    expect(second).toEqual(first);
+    expect(judgeCalls).toBe(1);
+  });
+
+  it("matches the same photo even when its metadata differs", async () => {
+    const plain = await photo();
+    const tagged = await sharp(plain).withMetadata({ exif: { IFD0: { Copyright: "me" } } }).jpeg().toBuffer();
+    expect(tagged.equals(plain)).toBe(false);
+    const first = await rate({ body: { image_base64: plain.toString("base64") }, source: "web", clientKey: "ip" }, deps());
+    const second = await rate({ body: { image_base64: tagged.toString("base64") }, source: "web", clientKey: "ip" }, deps());
     expect(second).toEqual(first);
     expect(judgeCalls).toBe(1);
   });
@@ -138,7 +178,7 @@ describe("rate", () => {
     const gold = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps(ROCK, { hasJingle: () => true }));
     expect(gold).toMatchObject({ audio_url: "https://rockary.test/jingles/jingle-gold.mp3" });
     const bad = await rate(
-      { body: await body("png"), source: "web", clientKey: "ip" },
+      { body: { image_base64: (await photo(640, 480, "png")).toString("base64") }, source: "web", clientKey: "ip" },
       deps({ ...ROCK, shape: 1, color: 1, pattern: 1 }, { hasJingle: () => true }),
     );
     expect(bad).toMatchObject({ medal: "bad_rock", audio_url: null });
@@ -177,5 +217,61 @@ describe("shrinkPhoto", () => {
     expect(small.length).toBeLessThanOrEqual(PHOTO_MAX_BYTES);
     expect(meta.format).toBe("jpeg");
     expect(Math.abs(meta.width! / meta.height! - 1.5)).toBeLessThan(0.02);
+  });
+});
+
+describe("big photos uploaded by the agent", () => {
+  const ID = "123e4567-e89b-42d3-a456-426614174000";
+
+  it("hands out an upload slot with a fresh id", async () => {
+    const r = await requestUpload(store);
+    if (r.status !== "ok") throw new Error();
+    expect(r.image_path).toMatch(/^[0-9a-f-]{36}$/);
+    expect(r.upload_url).toBe(`https://upload.test/${r.image_path}`);
+  });
+
+  it("rates a photo from image_path, then deletes it", async () => {
+    store.uploads.set(ID, await photo());
+    const r = await rate({ body: { image_path: ID }, source: "asi1", clientKey: "x" }, deps());
+    expect(r.status).toBe("ok");
+    expect(store.uploads.has(ID)).toBe(false);
+  });
+
+  it("deletes the upload as soon as it is read, before the AI is asked", async () => {
+    store.uploads.set(ID, await photo());
+    let present: boolean | null = null;
+    await rate(
+      { body: { image_path: ID }, source: "asi1", clientKey: "x" },
+      deps(ROCK, { judge: async () => { present = store.uploads.has(ID); return ROCK; } }),
+    );
+    expect(present).toBe(false);
+  });
+
+  it("deletes the upload even when the photo is rejected or the AI times out", async () => {
+    for (const verdict of [{ kind: "rejected", code: "not_rock" } as Verdict, new JudgeTimeout("slow")]) {
+      store.uploads.set(ID, await photo());
+      await rate({ body: { image_path: ID }, source: "asi1", clientKey: "x" }, deps(verdict));
+      expect(store.uploads.has(ID)).toBe(false);
+    }
+  });
+
+  it("refuses image_path from the website", async () => {
+    store.uploads.set(ID, await photo());
+    const r = await rate({ body: { image_path: ID }, source: "web", clientKey: "ip" }, deps());
+    expect(r).toMatchObject({ status: "error", error_code: "bad_image" });
+    expect(store.uploads.has(ID)).toBe(true);
+  });
+
+  it("refuses paths that are not upload ids", async () => {
+    for (const image_path of ["../cards/x.png", "other.png", "", 5, null]) {
+      const r = await rate({ body: { image_path }, source: "asi1", clientKey: "x" }, deps());
+      expect(r).toMatchObject({ status: "error", error_code: "bad_image" });
+    }
+  });
+
+  it("refuses a missing or non-image upload", async () => {
+    expect(await rate({ body: { image_path: ID }, source: "asi1", clientKey: "x" }, deps())).toMatchObject({ error_code: "bad_image" });
+    store.uploads.set(ID, Buffer.from("not an image"));
+    expect(await rate({ body: { image_path: ID }, source: "asi1", clientKey: "x" }, deps())).toMatchObject({ error_code: "bad_image" });
   });
 });

@@ -18,8 +18,11 @@ import urllib.request
 STATE_TTL_SECONDS = 30 * 60
 RATE_LIMIT = 10
 RATE_WINDOW_SECONDS = 3600
-# Vercel rejects request bodies over ~4.5 MB. Base64 adds a third, so 3.2 MB of photo is the cap.
-MAX_IMAGE_BYTES = 3200 * 1024
+# Vercel rejects request bodies over ~4.5 MB. Base64 adds a third, so photos up to 3.2 MB go inside
+# the /rate request. Bigger ones are uploaded straight to Supabase storage, up to the API's 8 MB limit.
+INLINE_MAX_BYTES = 3200 * 1024
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+UPLOAD_SECONDS = 8
 IMAGE_DOWNLOAD_SECONDS = 5
 
 INTRO = (
@@ -31,7 +34,7 @@ TIMEOUT_TEXT = "Rockary: The rock judge took too long. Please send the photo aga
 CLAIM_TIMEOUT_TEXT = "Rockary: The rock judge took too long. Please try again."
 SERVER_TEXT = "Rockary: Something went wrong. Please try again."
 BAD_IMAGE_TEXT = "Rockary: Use a JPG, PNG or WebP photo."
-TOO_BIG_TEXT = "Rockary: That photo is too big. Send one under 3 MB."
+TOO_BIG_TEXT = "Rockary: That photo is too big. Send one under 8 MB."
 RATE_LIMIT_TEXT = "Rockary: Too many rocks for now. Try again later."
 SKIP_TEXT = "Rockary: OK, not added. Send another rock any time."
 NAME_TEXT = "Rockary: Use exactly 3 letters."
@@ -90,6 +93,15 @@ def post_api(path, body):
         if isinstance(reply, dict) and reply.get("status"):
             return reply
         raise
+
+
+def put_upload(url, data, mime_type):
+    """PUT a photo to the one-time Supabase URL the API handed out."""
+    request = urllib.request.Request(
+        url, data=data, headers={"Content-Type": mime_type}, method="PUT"
+    )
+    with urllib.request.urlopen(request, timeout=UPLOAD_SECONDS) as response:
+        response.read()
 
 
 def clean_text(text):
@@ -153,7 +165,7 @@ def allow_photo(storage, sender, now=None):
     return True
 
 
-async def _rate(storage, sender, fetch_image, api, log=print):
+async def _rate(storage, sender, fetch_image, api, log=print, upload=put_upload):
     try:
         image = await asyncio.to_thread(fetch_image)
         mime_type = sniff_mime(image)
@@ -169,11 +181,17 @@ async def _rate(storage, sender, fetch_image, api, log=print):
     # Photo size only (no content or sender), to check Vercel's ~4.5 MB request limit.
     log(f"Rockary photo: {mime_type}, {len(image) // 1024} KB, {len(image) * 4 // 3 // 1024} KB as base64")
 
-    reply = await asyncio.to_thread(
-        api,
-        "/rate",
-        {"image_base64": base64.b64encode(image).decode(), "mime_type": mime_type},
-    )
+    if len(image) <= INLINE_MAX_BYTES:
+        body = {"image_base64": base64.b64encode(image).decode(), "mime_type": mime_type}
+    else:
+        # Too big for the request: upload it to Supabase and send only its id.
+        slot = await asyncio.to_thread(api, "/upload-url", {})
+        if slot.get("status") != "ok":
+            return f"Rockary: {slot.get('message', 'Something went wrong. Please try again.')}"
+        await asyncio.to_thread(upload, slot["upload_url"], image, mime_type)
+        body = {"image_path": slot["image_path"], "mime_type": mime_type}
+
+    reply = await asyncio.to_thread(api, "/rate", body)
     if reply["status"] == "rejected":
         return f"Rockary: {reply['message']} Send another photo to try again."
     if reply["status"] != "ok":
@@ -241,7 +259,9 @@ async def _converse(storage, sender, text, state, api):
     return f"Rockary: {reply['message']}"
 
 
-async def handle(storage, sender, text, fetch_image=None, api=post_api, sla_seconds=None, log=print):
+async def handle(
+    storage, sender, text, fetch_image=None, api=post_api, sla_seconds=None, log=print, upload=put_upload
+):
     """
     Return the reply to one user turn. `fetch_image` is a blocking function that
     returns the photo's bytes, or None when the message has no photo.
@@ -253,7 +273,7 @@ async def handle(storage, sender, text, fetch_image=None, api=post_api, sla_seco
         storage.remove(f"state:{sender}")
         if not allow_photo(storage, sender):
             return RATE_LIMIT_TEXT
-        job = _rate(storage, sender, fetch_image, api, log)
+        job = _rate(storage, sender, fetch_image, api, log, upload)
         timeout_text = TIMEOUT_TEXT
     else:
         job = _converse(storage, sender, clean_text(text), load_state(storage, sender), api)

@@ -133,7 +133,9 @@ Request:
 { "image_base64": "<base64, no data: prefix>", "mime_type": "image/jpeg" }
 ```
 - Accept `image/jpeg`, `image/png`, `image/webp`. Max 8 MB decoded.
-- The server shrinks the image to a longest side of 1600 px before sending it to the AI.
+- A request body over about 4.5 MB is rejected by Vercel, and base64 adds a third. So photos up to about 3.2 MB go in `image_base64`. Bigger ones (agent only) are uploaded first, see `POST /api/upload-url` below, and sent as `{ "image_path": "<id>", "mime_type": "image/jpeg" }`. The website shrinks photos in the browser instead (website spec 3.2), so it always uses `image_base64`.
+- The server shrinks every photo once to an upright JPEG of about 800 KB (longest side up to 1600 px). The image hash (above) and the card use that copy. The AI gets a smaller copy of it, longest side 1024 px, because fewer image tokens make the call faster and cheaper.
+- The server logs one line per rating with the milliseconds spent in each step (`rate timing ms {...}`). It holds no photo data or IDs.
 
 Response when accepted:
 ```json
@@ -144,7 +146,7 @@ Response when accepted:
   "medal": "gold",
   "scores": { "shape": 9.1, "color": 8.0, "size": 10.0, "pattern": 7.6 },
   "size_cm": 6.5,
-  "card_url": "https://.../cards/<rating_id>.png",
+  "card_url": "https://.../cards/<rating_id>.jpg",
   "audio_url": "https://.../jingles/jingle-gold.mp3 or null",
   "comment_hint": "Rock from beach. Me find.",
   "qualifies": true,
@@ -177,6 +179,17 @@ Behaviour:
 5. Decide `qualifies` (section 7). If true, create a claim token.
 6. Save the rating row and return the response.
 7. Target: the whole request finishes in under 12 seconds.
+
+### POST /api/upload-url (agent only)
+
+Needs `X-Agent-Key`. Without it the reply is 401. Returns a one-time URL for a photo that is too big to send inside `/api/rate`:
+```json
+{ "status": "ok", "image_path": "<uuid>", "upload_url": "https://<project>.supabase.co/storage/v1/object/upload/sign/uploads/<uuid>?token=..." }
+```
+- The agent `PUT`s the raw photo bytes to `upload_url` with `Content-Type` set to the photo's type, then calls `/api/rate` with `image_path`.
+- `image_path` is accepted only from the agent, and only as a UUID made here, so nobody can name any other file in storage.
+- The server deletes the upload as soon as it has read it, whether the rating then succeeds or not. The bucket is private, limited to 8 MB, and takes only JPEG, PNG and WebP.
+- It counts toward the agent cap in section 12.
 
 ### POST /api/claim
 
@@ -240,7 +253,7 @@ Returns visible entries only, best first:
 
 ## 8. The card image (rock wearing its medal)
 
-Output: PNG, 1080 × 1080. **No text on the image.**
+Output: JPEG (quality 88), 1080 × 1080. A photo card is about a tenth the size of a PNG, so it encodes, uploads and loads faster, and storage and bandwidth cost less. **No text on the image.**
 
 Setting `CARD_MODE`: `ai` (default) or `composite`.
 
@@ -294,7 +307,9 @@ Variants:
 
 **rejections**: id, reject_code, source, created_at
 
-**Storage:** `cards/` (public), in Supabase Storage. The medal PNGs and jingles are static files shipped with the website. Originals are not stored long term. Use the original only while rating, or keep it 7 days at most.
+**Storage:** `cards/` (public), in Supabase Storage. The medal PNGs and jingles are static files shipped with the website. Originals are not stored long term. Big photos from the agent wait in the private `uploads` bucket only until the server reads them, then are deleted.
+
+**rate_hits:** the rate-limit log. The `rate_allow` database function counts the last hour and records a hit in one call, and now and then deletes rows older than 2 hours so the table stays small. Cards made before the JPEG change are still `.png` files; each rating stores its own `card_path`.
 
 **Cleanup:** delete cards and ratings for rocks that never joined the board after 7 days.
 
@@ -311,7 +326,7 @@ Variants:
 ## 12. Limits
 
 - Website: 10 ratings per hour per IP. 5 claims per hour per IP.
-- Agent: 10 ratings per hour per ASI:One sender (enforced by the agent), plus a global agent cap of 300 per hour on the server.
+- Agent: 10 ratings per hour per ASI:One sender (enforced by the agent), plus a global agent cap of 300 per hour on the server. Upload links (`/api/upload-url`) count toward the same cap.
 
 ---
 

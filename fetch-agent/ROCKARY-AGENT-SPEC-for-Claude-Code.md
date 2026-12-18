@@ -73,7 +73,10 @@ Keep `.env` in `.gitignore`. Never print key values in logs.
   1. If `resource.uri` (or metadata `url`, `uri`, `image_url`) is an `http(s)` link, download it, with a 5-second timeout and an 8 MB limit.
   2. Otherwise it's an Agentverse storage asset. Download it with `ExternalStorage` using the agent's identity (hosted) or `AGENTVERSE_API_KEY` (mailbox), and `resource_id`. The result has base64 `contents` and a `mime_type`.
 - `resource` can be a single item or a list. Use the first image.
-- Send it to `/rate` as `{ "image_base64", "mime_type" }`. The server does the resizing.
+- The agent does not resize photos; the server does.
+  - Up to 3.2 MB: send it to `/rate` as `{ "image_base64", "mime_type" }`.
+  - Over 3.2 MB (up to 8 MB): call `POST /api/upload-url` (shared spec section 6), `PUT` the raw bytes to the returned `upload_url`, then send `/rate` `{ "image_path", "mime_type" }`. If the upload link is refused, reply with its message. If the upload fails, reply with the generic server error.
+  - Over 8 MB: reply "That photo is too big. Send one under 8 MB."
 - If the image can't be read, reply with the `bad_image` message from the shared spec.
 
 ---
@@ -137,7 +140,7 @@ Your rock made the Rockary top 100!
 Send 3 letters for your name (like ROK), or send "skip".
 ```
 
-If the markdown image doesn't render in ASI:One, fall back to returning the card as a `ResourceContent`: upload the PNG to Agentverse storage and set permissions for the sender. Test which one works on day one.
+If the markdown image doesn't render in ASI:One, fall back to returning the card as a `ResourceContent`: upload the card (now a JPEG) to Agentverse storage and set permissions for the sender. Test which one works on day one.
 
 ### C. step = name
 - "skip" (any case): clear state and reply "Rockary: OK, not added. Send another rock any time."

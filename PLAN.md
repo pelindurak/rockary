@@ -36,6 +36,6 @@ Describe the exact path a first-time visitor or judge takes with zero login wall
 ## Next 1 Milestone
 
 - **Status (2026-12-18):** Done: the API is deployed on Vercel with Supabase behind it, the agent is live on Agentverse pointing at it, a test photo returned a score and card, and telemetry shows 4 outside users. Still to do: the incognito ASI:One test, ship v1 on the Merry Shipmas web page, 2 peer notes given and 2 received, a v2 shipped from feedback, then submit. Submission closes Sun 20 Dec 07:59 UTC (10:59 Istanbul).
-- **Goal:** Finish v1 verification, then ship v2 driven by feedback. The likeliest v2 is closing the gap for photos of about 3.2 to 5 MB, which are currently turned away, via direct upload to Supabase.
-- **User signal behind it:** The builder's own test: a 4.5 MB phone-size photo got "too big" instead of a rating.
+- **Goal:** Finish v1 verification, then ship v2. v2 is built but not deployed: photos up to 8 MB via direct upload to Supabase, browser-side shrinking on the website, and speed and cost fixes (smaller AI image, JPEG card, one-call rate limit, step timing logs). To deploy: re-run `website/supabase/schema.sql`, deploy the website and the agent, then try a 4 to 5 MB photo and read the timing logs.
+- **User signal behind it:** The builder's own test: a 4.5 MB phone-size photo got "too big" instead of a rating. Outside-user feedback should now steer what v2 does next.
 - **Done when (v1):** In an incognito window, the ASI:One link opens Rockary (not the general assistant), a rock photo gets its score and card in under 15 seconds, and the Agentverse profile returns HTTP 200

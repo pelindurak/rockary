@@ -9,8 +9,12 @@ import { ERROR_MESSAGES, REJECT_MESSAGES, type ErrorCode, type RejectCode } from
 import { score, type Medal, type Scores } from "./scoring";
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-export const AI_LONGEST_SIDE = 1600;
-/** Every photo is shrunk to about this size before the AI sees it and before it goes on a card. */
+/** The card, the duplicate check and the stored copy use this size. */
+export const PHOTO_LONGEST_SIDE = 1600;
+/** The AI sees a smaller copy: fewer image tokens means a faster, cheaper call, and 1024 px is plenty for a rock. */
+export const AI_LONGEST_SIDE = 1024;
+export const AI_JPEG_QUALITY = 80;
+/** Every photo is shrunk to about this size before anything else touches it. */
 export const PHOTO_MAX_BYTES = 800 * 1024;
 export const JUDGE_TIMEOUT_MS = 10_000;
 export const WEB_LIMIT_PER_HOUR = 10;
@@ -23,7 +27,7 @@ export type Source = "web" | "asi1";
  * Keeps the aspect ratio, so a rock box measured in fractions still fits.
  */
 export async function shrinkPhoto(original: Buffer, maxBytes = PHOTO_MAX_BYTES): Promise<Buffer> {
-  let side = AI_LONGEST_SIDE;
+  let side = PHOTO_LONGEST_SIDE;
   let out: Buffer = Buffer.alloc(0);
   while (side >= 200) {
     for (const quality of [85, 75, 65, 55]) {
@@ -31,7 +35,7 @@ export async function shrinkPhoto(original: Buffer, maxBytes = PHOTO_MAX_BYTES):
         .rotate()
         .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
         .flatten({ background: "#ffffff" })
-        .jpeg({ quality, mozjpeg: true })
+        .jpeg({ quality })
         .toBuffer();
       if (out.length <= maxBytes) return out;
     }
@@ -39,6 +43,30 @@ export async function shrinkPhoto(original: Buffer, maxBytes = PHOTO_MAX_BYTES):
   }
   return out;
 }
+
+/** The smaller copy the AI judges. Same aspect ratio, so the rock box (fractions) still fits. */
+export async function aiCopy(upright: Buffer): Promise<Buffer> {
+  return sharp(upright)
+    .resize({ width: AI_LONGEST_SIDE, height: AI_LONGEST_SIDE, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: AI_JPEG_QUALITY })
+    .toBuffer();
+}
+
+/** Milliseconds spent in each step of one rating, for the logs. Never holds photos or IDs. */
+function stepTimer() {
+  const start = Date.now();
+  let last = start;
+  const steps: Record<string, number> = {};
+  return {
+    mark(name: string) {
+      const now = Date.now();
+      steps[name] = now - last;
+      last = now;
+    },
+    summary: () => ({ ...steps, total: Date.now() - start }),
+  };
+}
+type Timer = ReturnType<typeof stepTimer>;
 
 export interface RatingRow {
   id: string;
@@ -66,7 +94,15 @@ export interface Store {
   uploadCard(path: string, png: Buffer): Promise<void>;
   cardUrl(path: string): string;
   logRejection(code: RejectCode, source: Source): Promise<void>;
+  /** Makes a one-time URL the agent can PUT a big photo to, for the private `uploads` bucket. */
+  createUpload(id: string): Promise<{ url: string }>;
+  /** The uploaded photo, or null if it isn't there. */
+  readUpload(id: string): Promise<Buffer | null>;
+  deleteUpload(id: string): Promise<void>;
 }
+
+/** Upload ids are UUIDs we made, so a caller can never name any other file in storage. */
+export const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface Deps {
   store: Store;
@@ -74,6 +110,8 @@ export interface Deps {
   /** Public base URL of the site, for jingle links. */
   siteUrl: string;
   hasJingle?: (medal: Medal) => boolean;
+  /** Receives one line of step timings per rating. */
+  log?: (line: string) => void;
 }
 
 export interface RateRequest {
@@ -148,37 +186,79 @@ function okReply(row: RatingRow, deps: Deps): RateResponse {
   };
 }
 
+export type UploadReply =
+  | { status: "ok"; image_path: string; upload_url: string }
+  | { status: "error"; error_code: ErrorCode; message: string };
+
+/** Agent only: hands out a URL to upload a photo that is too big to send inside the request. */
+export async function requestUpload(store: Store): Promise<UploadReply> {
+  if (!(await store.allow("agent-upload", AGENT_LIMIT_PER_HOUR))) return errorReply("rate_limited") as UploadReply;
+  const id = randomUUID();
+  const { url } = await store.createUpload(id);
+  return { status: "ok", image_path: id, upload_url: url };
+}
+
+/**
+ * The photo named by `image_path` (agent only), or null if it is missing, too big or not an image.
+ * The upload is deleted as soon as it is read: the bytes are in memory, so nothing needs the file after.
+ */
+async function readUploadedImage(body: unknown, source: Source, store: Store): Promise<Buffer | null> {
+  const id = (body as Record<string, unknown>).image_path;
+  if (source !== "asi1" || typeof id !== "string" || !UPLOAD_ID.test(id)) return null;
+  let data: Buffer | null;
+  try {
+    data = await store.readUpload(id);
+  } finally {
+    await store.deleteUpload(id).catch(() => undefined);
+  }
+  if (!data || data.length === 0 || data.length > MAX_IMAGE_BYTES) return null;
+  return sniffMime(data) ? data : null;
+}
+
 export async function rate(req: RateRequest, deps: Deps): Promise<RateResponse> {
-  const original = readImage(req.body);
+  const timer = stepTimer();
+  try {
+    return await rateTimed(req, deps, timer);
+  } finally {
+    deps.log?.(`rate timing ms ${JSON.stringify(timer.summary())}`);
+  }
+}
+
+async function rateTimed(req: RateRequest, deps: Deps, t: Timer): Promise<RateResponse> {
+  const isUpload = !!req.body && typeof req.body === "object" && "image_path" in (req.body as object);
+  const original = isUpload ? await readUploadedImage(req.body, req.source, deps.store) : readImage(req.body);
+  t.mark("read");
   if (!original) return errorReply("bad_image");
 
+  // The rate-limit check is a network call and the shrink is CPU work, so run them together.
   const bucket = req.source === "asi1" ? "agent" : `web:${req.clientKey}`;
   const limit = req.source === "asi1" ? AGENT_LIMIT_PER_HOUR : WEB_LIMIT_PER_HOUR;
-  if (!(await deps.store.allow(bucket, limit))) return errorReply("rate_limited");
+  const [allowed, upright] = await Promise.all([
+    deps.store.allow(bucket, limit),
+    // Shrink once, upright; the hash and the card use this copy, the AI a smaller one.
+    shrinkPhoto(original).catch(() => null),
+  ]);
+  t.mark("limit+shrink");
+  if (!allowed) return errorReply("rate_limited");
+  if (!upright) return errorReply("bad_image");
 
-  // 1. Same photo, same result.
-  const imageHash = createHash("sha256").update(original).digest("hex");
+  // 1. Same photo, same result. Hashing the shrunk copy also matches a photo that was
+  // re-saved or had its metadata stripped, since shrinking drops all metadata.
+  const imageHash = createHash("sha256").update(upright).digest("hex");
   const existing = await deps.store.findRating(imageHash);
+  t.mark("lookup");
   if (existing) return okReply(existing, deps);
 
-  // Shrink once, upright; the AI and the card both use this copy.
-  let upright: Buffer;
-  let forAi: Buffer;
-  try {
-    upright = await shrinkPhoto(original);
-    forAi = upright;
-  } catch {
-    return errorReply("bad_image");
-  }
-
-  // 2. Ask the AI.
+  // 2. Ask the AI, with the smaller copy.
   let verdict: Verdict;
   try {
+    const forAi = await aiCopy(upright);
     verdict = await deps.judge(forAi, JUDGE_TIMEOUT_MS);
   } catch (error) {
     if (error instanceof JudgeTimeout) return errorReply("timeout");
     throw error;
   }
+  t.mark("ai");
   if (verdict.kind === "rejected") {
     await deps.store.logRejection(verdict.code, req.source);
     return { status: "rejected", reject_code: verdict.code, message: REJECT_MESSAGES[verdict.code] };
@@ -189,9 +269,11 @@ export async function rate(req: RateRequest, deps: Deps): Promise<RateResponse> 
 
   // 4. Make and store the card.
   const id = randomUUID();
-  const cardPath = `${id}.png`;
+  const cardPath = `${id}.jpg`;
   const card = await makeCompositeCard(upright, verdict.rockBox, medal);
+  t.mark("card");
   await deps.store.uploadCard(cardPath, card);
+  t.mark("upload");
 
   // 5-6. Save and reply.
   const row = await deps.store.insertRating({
@@ -207,5 +289,6 @@ export async function rate(req: RateRequest, deps: Deps): Promise<RateResponse> 
     card_path: cardPath,
     card_kind: "composite",
   });
+  t.mark("save");
   return okReply(row, deps);
 }

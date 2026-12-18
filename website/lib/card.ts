@@ -6,6 +6,8 @@ import type { RockBox } from "./judge";
 import type { Medal } from "./scoring";
 
 export const CARD_SIZE = 1080;
+/** JPEG, not PNG: a photo card is about a tenth the size, so it encodes, uploads and loads much faster. */
+export const CARD_JPEG_QUALITY = 88;
 
 const MEDAL_FILES: Record<Medal, string> = {
   diamond: "medal-diamond.png",
@@ -44,6 +46,24 @@ export async function medalImage(medal: Medal): Promise<Buffer> {
   return image;
 }
 
+// Medals are resized per card, so keep the last few sizes. Capped so it can't grow without bound.
+const scaledCache = new Map<string, { data: Buffer; height: number }>();
+const SCALED_CACHE_MAX = 64;
+
+async function scaledMedal(medal: Medal, width: number): Promise<{ data: Buffer; height: number }> {
+  const key = `${medal}:${width}`;
+  const hit = scaledCache.get(key);
+  if (hit) return hit;
+  const { data, info } = await sharp(await medalImage(medal))
+    .resize({ width })
+    .png()
+    .toBuffer({ resolveWithObject: true });
+  if (scaledCache.size >= SCALED_CACHE_MAX) scaledCache.delete(scaledCache.keys().next().value!);
+  const entry = { data, height: info.height };
+  scaledCache.set(key, entry);
+  return entry;
+}
+
 interface Placement {
   left: number;
   top: number;
@@ -74,7 +94,7 @@ export function placeMedal(width: number, height: number, box: RockBox | null): 
 }
 
 /**
- * Make the 1080x1080 PNG card. `photo` must already be upright (EXIF rotation applied),
+ * Make the 1080x1080 JPEG card. `photo` must already be upright (EXIF rotation applied),
  * because the rock box was measured on the upright image.
  */
 export async function makeCompositeCard(photo: Buffer, box: RockBox | null, medal: Medal): Promise<Buffer> {
@@ -88,9 +108,7 @@ export async function makeCompositeCard(photo: Buffer, box: RockBox | null, meda
     .resize(CARD_SIZE, CARD_SIZE);
 
   // sharp can't place an overlay that hangs off the edge, so cut the medal to the visible part.
-  const scaled = await sharp(await medalImage(medal)).resize({ width: m.width }).png().toBuffer();
-  const sMeta = await sharp(scaled).metadata();
-  const mh = sMeta.height!;
+  const { data: scaled, height: mh } = await scaledMedal(medal, m.width);
   const visLeft = Math.max(m.left, 0);
   const visTop = Math.max(m.top, 0);
   const visRight = Math.min(m.left + m.width, CARD_SIZE);
@@ -98,11 +116,14 @@ export async function makeCompositeCard(photo: Buffer, box: RockBox | null, meda
 
   const layers: OverlayOptions[] = [];
   if (visRight > visLeft && visBottom > visTop) {
-    const piece = await sharp(scaled)
-      .extract({ left: visLeft - m.left, top: visTop - m.top, width: visRight - visLeft, height: visBottom - visTop })
-      .png()
-      .toBuffer();
+    const fullyVisible = visLeft === m.left && visTop === m.top && visRight === m.left + m.width && visBottom === m.top + mh;
+    const piece = fullyVisible
+      ? scaled
+      : await sharp(scaled)
+          .extract({ left: visLeft - m.left, top: visTop - m.top, width: visRight - visLeft, height: visBottom - visTop })
+          .png()
+          .toBuffer();
     layers.push({ input: piece, left: visLeft, top: visTop });
   }
-  return base.composite(layers).png().toBuffer();
+  return base.composite(layers).jpeg({ quality: CARD_JPEG_QUALITY }).toBuffer();
 }

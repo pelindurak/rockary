@@ -122,6 +122,8 @@ export async function judgeWithAsiOne(jpeg: Buffer, timeoutMs: number): Promise<
       body: JSON.stringify({
         model: process.env.ASI_ONE_MODEL || "asi1-mini",
         temperature: 0,
+        // The reply is one small JSON object; a cap stops a rambling answer from costing time and money.
+        max_tokens: 250,
         messages: [
           { role: "system", content: JUDGE_PROMPT },
           {

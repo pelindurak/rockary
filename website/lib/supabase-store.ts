@@ -4,6 +4,7 @@ import type { RejectCode } from "./messages";
 import type { RatingRow, Source, Store } from "./rate";
 
 const CARDS_BUCKET = "cards";
+const UPLOADS_BUCKET = "uploads";
 
 let client: SupabaseClient | null = null;
 
@@ -21,17 +22,10 @@ const RATING_COLUMNS =
 
 export const supabaseStore: Store = {
   async allow(bucket, max) {
-    const since = new Date(Date.now() - 3600_000).toISOString();
-    const { count, error } = await db()
-      .from("rate_hits")
-      .select("id", { count: "exact", head: true })
-      .eq("bucket", bucket)
-      .gte("created_at", since);
+    // One database call: counts the last hour, records the hit if allowed (see rate_allow in schema.sql).
+    const { data, error } = await db().rpc("rate_allow", { p_bucket: bucket, p_max: max });
     if (error) throw error;
-    if ((count ?? 0) >= max) return false;
-    const insert = await db().from("rate_hits").insert({ bucket });
-    if (insert.error) throw insert.error;
-    return true;
+    return data === true;
   },
 
   async findRating(imageHash) {
@@ -53,7 +47,7 @@ export const supabaseStore: Store = {
 
   async uploadCard(path, png) {
     const { error } = await db().storage.from(CARDS_BUCKET).upload(path, png, {
-      contentType: "image/png",
+      contentType: "image/jpeg",
       upsert: true,
       cacheControl: "31536000",
     });
@@ -62,6 +56,23 @@ export const supabaseStore: Store = {
 
   cardUrl(path) {
     return db().storage.from(CARDS_BUCKET).getPublicUrl(path).data.publicUrl;
+  },
+
+  async createUpload(id) {
+    const { data, error } = await db().storage.from(UPLOADS_BUCKET).createSignedUploadUrl(id);
+    if (error) throw error;
+    return { url: data.signedUrl };
+  },
+
+  async readUpload(id) {
+    const { data, error } = await db().storage.from(UPLOADS_BUCKET).download(id);
+    if (error || !data) return null;
+    return Buffer.from(await data.arrayBuffer());
+  },
+
+  async deleteUpload(id) {
+    const { error } = await db().storage.from(UPLOADS_BUCKET).remove([id]);
+    if (error) throw error;
   },
 
   async logRejection(code: RejectCode, source: Source) {

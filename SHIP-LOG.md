@@ -11,10 +11,10 @@ Public build history (may be summarized for Wrapped). Log every deployed version
 - **Telemetry check:** Server-side hashed pings from the agent are sending; the Merry Shipmas dashboard counts 4 outside users on 18 Dec. The "Connected · live" badge on `/ms/build` has not been checked by me.
 - **Journey note (optional, for Wrapped):** Deciding early that the website's Rating API does all the rating and the agent only calls it kept the two halves of the team from blocking each other.
 
-## v2 (YYYY-MM-DD)
+## v2 (2026-12-18) - built, not deployed yet
 
-- **Working public URL:** [https://...]
-- **What shipped:** [Concrete improvement driven by real feedback]
-- **User or peer signal:** [Paraphrased struggle from real users or peer testers in v1]
-- **Verification:** [Checks run + confirmed live in incognito]
+- **Working public URL:** https://rockary.vercel.app (v2 not live until deployed)
+- **What shipped:** Not shipped yet. Built: photos of 3.2 to 8 MB are now accepted (the agent sends them straight to private storage and the API rates them from there, deleting the upload as soon as it is read); the website shrinks photos in the browser to about 800 KB before sending; the duplicate check hashes the shrunk photo, so a re-saved copy of a rated photo is a repeat. Faster and cheaper: the AI sees a smaller 1024 px copy with a capped reply, the card is a JPEG instead of a PNG (about 105 KB against about 1.7 MB in a test), the rate-limit check is one database call that runs while the photo shrinks, and each rating logs its step timings.
+- **User or peer signal:** The builder's own test: a 4.5 MB phone-size photo got "too big" instead of a rating. Speed and cost came from a code review of the rating path, not from user feedback.
+- **Verification:** Website tests (35) and type check pass; agent tests (21) pass. Not deployed, so not tried against real storage or in incognito. Test numbers (card size, shrink time) came from a synthetic photo, not real ones. Still to do: run the updated `schema.sql`, deploy, try a 4 to 5 MB photo, and read the timing logs.
 - **Journey note (optional, for Wrapped):** [1 honest sentence on what changed your thinking; never sponsor bugs]

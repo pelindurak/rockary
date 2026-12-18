@@ -72,7 +72,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 
 ### 3.2 Before upload (client side)
 - Convert any image (including iPhone HEIC if the browser can decode it) to JPEG with a canvas.
-- Shrink it to a longest side of 1600 px, at 85% quality.
+- Shrink it to a longest side of 1600 px, at 85% quality. If the result is over 800 KB, lower the quality (75, 65, 55), then the size, until it fits. This keeps the request well under Vercel's 4.5 MB limit. The helper is `lib/shrink-client.ts`. The server shrinks again and never trusts this step.
 - If it's still over 8 MB or can't be read, show: "Use a JPG, PNG or WebP photo under 8 MB."
 
 ### 3.3 Judging
@@ -90,7 +90,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - Overall score big: "8.7 / 10"
 - Medal name: "Gold medal" / "Silver medal" / "Bronze medal" / "Diamond medal"
 - The four scores as plain numbers in a row: Shape 9.1 · Color 8.0 · Size 10 · Pattern 7.6
-- Button: "Download image". It downloads the card PNG as `rockary-<score>.png`.
+- Button: "Download image". It downloads the card JPEG as `rockary-<score>.jpg`.
 - Button: "Rate another rock"
 - If `qualifies` is true, show the join panel (3.6) right below, open by default.
 
