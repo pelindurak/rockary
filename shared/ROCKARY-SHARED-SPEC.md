@@ -263,11 +263,11 @@ Setting `CARD_MODE`: `ai` (default) or `composite`.
 2. Convert `rock_box` into the cropped image's coordinates.
 3. Pick the medal graphic for the medal value (section 9).
 4. Place it so the rock "wears" it:
-   - Scale the graphic's width to `1.1 × rock_box.w`.
+   - Scale the graphic's width to `0.9 × rock_box.w` (at least 13% and at most 70% of the card).
    - Center it horizontally on the rock.
-   - Put the graphic's top edge at `rock_box.y + 0.05 × rock_box.h`, so the V-shaped ribbon drapes over the top of the rock and the medal hangs on its front.
+   - Put the medal disc (0.79 of the way down the graphic) at `rock_box.y + 0.68 × rock_box.h`, so the V-shaped ribbon drapes over the top of the rock and the medal hangs on its front.
    - These numbers are starting values. Tune them on test photos.
-5. Fallback: if `rock_box` is null or smaller than 15% of the image width, scale the graphic to 45% of the image width and center it in the lower middle of the image.
+5. Fallback: if `rock_box` is null or smaller than 5% of the image width, scale the graphic to 45% of the image width and center it in the lower middle of the image.
 6. Store it at a public URL. The same image is used by the website and the agent.
 
 ---

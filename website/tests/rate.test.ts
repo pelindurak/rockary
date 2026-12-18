@@ -242,13 +242,13 @@ describe("card", () => {
     const { crop, medal } = placeMedal(1600, 1000, { x: 0.6, y: 0.2, w: 0.3, h: 0.5 });
     expect(crop).toEqual({ left: 600, top: 0, side: 1000 });
     // Rock in card space: x 389..907 (w ~518), y 216..756.
-    expect(medal.width).toBe(Math.round(1.1 * 0.3 * 1600 * 1.08));
+    expect(medal.width).toBe(Math.round(0.9 * 0.3 * 1600 * 1.08));
     expect(Math.abs(medal.left + medal.width / 2 - (0.75 * 1600 - 600) * 1.08)).toBeLessThan(2);
   });
 
   it("uses the fallback spot for a missing or tiny rock box", () => {
     expect(placeMedal(800, 800, null).medal.width).toBe(486);
-    expect(placeMedal(800, 800, { x: 0.5, y: 0.5, w: 0.1, h: 0.1 }).medal.width).toBe(486);
+    expect(placeMedal(800, 800, { x: 0.5, y: 0.5, w: 0.04, h: 0.04 }).medal.width).toBe(486);
   });
 
   it("handles medals that hang off the edge of the card", async () => {

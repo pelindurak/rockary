@@ -80,7 +80,7 @@ export function placeMedal(width: number, height: number, box: RockBox | null): 
   const crop = { left, top, side };
   const scale = CARD_SIZE / side;
 
-  if (!box || box.w < 0.15) {
+  if (!box || box.w < 0.05) {
     const w = Math.round(0.45 * CARD_SIZE);
     return { crop, medal: { width: w, left: Math.round((CARD_SIZE - w) / 2), top: Math.round(0.62 * CARD_SIZE - w / 2) } };
   }
@@ -89,8 +89,13 @@ export function placeMedal(width: number, height: number, box: RockBox | null): 
   const by = (box.y * height - top) * scale;
   const bw = box.w * width * scale;
   const bh = box.h * height * scale;
-  const w = Math.max(40, Math.round(Math.min(1.1 * bw, 2 * CARD_SIZE)));
-  return { crop, medal: { width: w, left: Math.round(bx + bw / 2 - w / 2), top: Math.round(by + 0.05 * bh) } };
+  // The medal disc is about 0.375 of the graphic's width, centered 0.79 of the way down it.
+  // Size it so the disc is about a third of the rock's width (not too big on a small rock, not
+  // huge on a big one), and put the disc on the lower front of the rock so the ribbon drapes over the top.
+  const w = Math.round(Math.min(Math.max(0.9 * bw, 0.13 * CARD_SIZE), 0.7 * CARD_SIZE));
+  const discY = by + 0.68 * bh;
+  const medalTop = Math.min(Math.round(discY - 0.79 * w), CARD_SIZE - w);
+  return { crop, medal: { width: w, left: Math.round(bx + bw / 2 - w / 2), top: medalTop } };
 }
 
 /**
