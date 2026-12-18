@@ -1,7 +1,10 @@
-"""Draws the five Rockary medal PNGs (shared spec, section 9).
+"""Draws the Rockary medal PNGs (shared spec, section 9).
 
 Run: python shared/medals/make_medals.py
-Standard library only. Output: 1024x1024 transparent PNGs next to this file.
+Standard library only. Output next to this file:
+- medal-<name>.png: 1024x1024, ribbon and medal together (the full graphic).
+- disc-<name>.png: the medal and its hanger loop only, no ribbon, cropped tight. The website
+  draws the ribbon itself and hangs this at the point where the two ribbon arms meet.
 """
 import math
 import struct
@@ -86,14 +89,14 @@ def fill(canvas, poly, color, alpha=1.0):
                 px[3] = oa
 
 
-def draw(name):
+def draw(name, with_ribbon=True):
     ribbon, stripe, rim, face, ring, light, dark = (rgb(c) for c in STYLES[name])
     canvas = [[0.0, 0.0, 0.0, 0.0] for _ in range(SIZE * SIZE)]
     bad = name == "bad-rock"
     shade = tuple(int(c * .8) for c in ribbon)
 
     # V ribbon: ends in the two top corners, meeting at bottom center
-    for mirror, color in ((False, ribbon), (True, shade)):
+    for mirror, color in ((False, ribbon), (True, shade)) if with_ribbon else ():
         def m(pts):
             return [(SIZE - x, y) for x, y in pts] if mirror else pts
         fill(canvas, m([(0, 0), (190, 0), (600, 560), (512, 660), (420, 620)]), color)
@@ -138,18 +141,23 @@ def draw(name):
     return canvas
 
 
-def save(canvas, path):
+# Crop for the disc-only PNG: the hanger loop on top, the medal and its shadow below.
+DISC_BOX = (CX - R - 4, 530, CX + R + 4, CY + R + 20)  # left, top, right, bottom
+
+
+def save(canvas, path, box=(0, 0, SIZE, SIZE)):
+    left, top, right, bottom = box
     raw = bytearray()
-    for y in range(SIZE):
+    for y in range(top, bottom):
         raw.append(0)  # PNG filter type: none
-        for r, g, b, a in canvas[y * SIZE:(y + 1) * SIZE]:
+        for r, g, b, a in canvas[y * SIZE + left:y * SIZE + right]:
             raw += bytes((round(r), round(g), round(b), round(a * 255)))
 
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
     path.write_bytes(b"\x89PNG\r\n\x1a\n"
-                     + chunk(b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0))
+                     + chunk(b"IHDR", struct.pack(">IIBBBBB", right - left, bottom - top, 8, 6, 0, 0, 0))
                      + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
                      + chunk(b"IEND", b""))
 
@@ -159,3 +167,6 @@ if __name__ == "__main__":
         out = Path(__file__).parent / f"medal-{name}.png"
         save(draw(name), out)
         print(out.name, out.stat().st_size)
+        disc = Path(__file__).parent / f"disc-{name}.png"
+        save(draw(name, with_ribbon=False), disc, DISC_BOX)
+        print(disc.name, disc.stat().st_size)

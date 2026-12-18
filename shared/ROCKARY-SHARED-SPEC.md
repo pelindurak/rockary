@@ -261,18 +261,15 @@ Setting `CARD_MODE`: `ai` (default) or `composite`.
 
 1. Crop the photo to a square centered on the center of `rock_box`. If the rock is bigger than the square, use the largest square that fits. If `rock_box` is null, crop around the image center.
 2. Convert `rock_box` into the cropped image's coordinates.
-3. Pick the medal graphic for the medal value (section 9).
-4. Place it so the rock "wears" it:
-   - Scale the graphic's width to `0.9 × rock_box.w` (at least 13% and at most 70% of the card).
-   - Center it horizontally on the rock.
-   - Put the medal disc (0.79 of the way down the graphic) at `rock_box.y + 0.68 × rock_box.h`, so the V-shaped ribbon drapes over the top of the rock and the medal hangs on its front.
-   - These numbers are starting values. Tune them on test photos.
-5. Fallback: if `rock_box` is null or smaller than 5% of the image width, scale the graphic to 45% of the image width and center it in the lower middle of the image.
-6. Store it at a public URL. The same image is used by the website and the agent.
+3. Pick the medal for the medal value (section 9). The ribbon is drawn by the server, not taken from the PNG.
+4. Draw two ribbon arms that meet near the middle of the rock (a little above its center) and run up and out at 45° to the edges of the card, so the rock wears the ribbon like a V-shaped necklace. The arms are as long as needed: they may leave the card.
+5. Hang the medal (the disc PNG, section 9) from the point where the arms meet. Scale it evenly, never stretched: its width is 0.4 × the rock's width, but at least 16% and at most 26% of the card. Keep it fully on the card.
+6. Fallback: if `rock_box` is null or smaller than 5% of the image width, use a rock box in the middle of the image (45% of the card wide).
+7. Store it at a public URL. The same image is used by the website and the agent.
 
 ---
 
-## 9. Medal graphics (for the composite card; made once with Eye.Art)
+## 9. Medal graphics (for the composite card)
 
 Five transparent PNGs, 1024 × 1024, same style:
 `medal-diamond.png`, `medal-gold.png`, `medal-silver.png`, `medal-bronze.png`, `medal-bad-rock.png`.
@@ -281,6 +278,8 @@ Layout rule for all five: a ribbon forms a V shape. Its two ends touch the top-l
 
 Prompt to start from:
 > A front-view award medal hanging from a ribbon shaped like a V, like a medal worn around the neck. The two ribbon ends reach the top-left and top-right corners of the image. The ribbon meets at the bottom center, where a round [GOLD] medal hangs. Clean, simple, flat-shaded style. No text, no numbers. Transparent background. 1024×1024.
+
+The composite card uses a second set, `disc-<name>.png` (the medal and its hanger loop only, no ribbon, cropped tight). `shared/medals/make_medals.py` draws both sets; run it with `python shared/medals/make_medals.py`.
 
 Variants:
 - diamond: a pale blue, sparkly crystal medal

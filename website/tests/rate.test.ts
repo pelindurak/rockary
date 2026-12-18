@@ -238,20 +238,36 @@ describe("rate", () => {
 });
 
 describe("card", () => {
-  it("centres the square crop on the rock and hangs the medal on it", () => {
-    const { crop, medal } = placeMedal(1600, 1000, { x: 0.6, y: 0.2, w: 0.3, h: 0.5 });
+  it("centres the square crop on the rock and meets the ribbon arms in the middle of it", () => {
+    const { crop, vertex, medal } = placeMedal(1600, 1000, { x: 0.6, y: 0.2, w: 0.3, h: 0.5 });
     expect(crop).toEqual({ left: 600, top: 0, side: 1000 });
-    // Rock in card space: x 389..907 (w ~518), y 216..756.
-    expect(medal.width).toBe(Math.round(0.9 * 0.3 * 1600 * 1.08));
-    expect(Math.abs(medal.left + medal.width / 2 - (0.75 * 1600 - 600) * 1.08)).toBeLessThan(2);
+    // Rock in card space: x 389..907 (w ~518), y 216..756. The medal is 0.4 of the rock's width.
+    expect(medal.width).toBe(Math.round(0.4 * 0.3 * 1600 * 1.08));
+    expect(Math.abs(vertex.x - (0.75 * 1600 - 600) * 1.08)).toBeLessThan(2);
+    expect(vertex.y).toBeGreaterThan(216);
+    expect(vertex.y).toBeLessThan(756);
   });
 
-  it("uses the fallback spot for a missing or tiny rock box", () => {
-    expect(placeMedal(800, 800, null).medal.width).toBe(486);
-    expect(placeMedal(800, 800, { x: 0.5, y: 0.5, w: 0.04, h: 0.04 }).medal.width).toBe(486);
+  it("keeps the medal's shape and keeps it on the card", () => {
+    for (const box of [null, { x: 0, y: 0.9, w: 1, h: 0.1 }, { x: 0.45, y: 0.45, w: 0.06, h: 0.05 }]) {
+      const { medal } = placeMedal(1000, 1000, box);
+      expect(medal.left).toBeGreaterThanOrEqual(0);
+      expect(medal.top).toBeGreaterThanOrEqual(0);
+      expect(medal.left + medal.width).toBeLessThanOrEqual(CARD_SIZE);
+      expect(medal.top + Math.round((medal.width * 490) / 468)).toBeLessThanOrEqual(CARD_SIZE);
+      expect(medal.width).toBeGreaterThanOrEqual(Math.round(0.16 * CARD_SIZE));
+      expect(medal.width).toBeLessThanOrEqual(Math.round(0.26 * CARD_SIZE));
+    }
   });
 
-  it("handles medals that hang off the edge of the card", async () => {
+  it("uses the middle of the picture for a missing or tiny rock box", () => {
+    const missing = placeMedal(800, 800, null);
+    const tiny = placeMedal(800, 800, { x: 0.5, y: 0.5, w: 0.04, h: 0.04 });
+    expect(tiny.vertex).toEqual(missing.vertex);
+    expect(Math.abs(missing.vertex.x - CARD_SIZE / 2)).toBeLessThan(2);
+  });
+
+  it("makes a card of the right size, also for a rock at the edge", async () => {
     const png = await makeCompositeCard(await photo(1000, 1000), { x: 0, y: 0.9, w: 1, h: 0.1 }, "diamond");
     const meta = await sharp(png).metadata();
     expect([meta.width, meta.height]).toEqual([CARD_SIZE, CARD_SIZE]);

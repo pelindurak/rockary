@@ -9,69 +9,82 @@ export const CARD_SIZE = 1080;
 /** JPEG, not PNG: a photo card is about a tenth the size, so it encodes, uploads and loads much faster. */
 export const CARD_JPEG_QUALITY = 88;
 
-const MEDAL_FILES: Record<Medal, string> = {
-  diamond: "medal-diamond.png",
-  gold: "medal-gold.png",
-  silver: "medal-silver.png",
-  bronze: "medal-bronze.png",
-  bad_rock: "medal-bad-rock.png",
+const DISC_FILES: Record<Medal, string> = {
+  diamond: "disc-diamond.png",
+  gold: "disc-gold.png",
+  silver: "disc-silver.png",
+  bronze: "disc-bronze.png",
+  bad_rock: "disc-bad-rock.png",
 };
 
-const PLACEHOLDER_COLORS: Record<Medal, { ribbon: string; medal: string }> = {
-  diamond: { ribbon: "#3b6fd1", medal: "#bfe6ff" },
-  gold: { ribbon: "#c0392b", medal: "#f2c230" },
-  silver: { ribbon: "#2c5aa0", medal: "#c9ced6" },
-  bronze: { ribbon: "#1f7a4d", medal: "#c27c3e" },
-  bad_rock: { ribbon: "#9a9a9a", medal: "#6e6e6e" },
+/** Size of the disc PNGs (shared/medals/make_medals.py) and where the ribbon arms meet on them (the hanger loop). */
+const DISC_W = 468;
+const DISC_H = 490;
+const ANCHOR = { x: 234, y: 41 };
+
+/** Ribbon and stripe colors, the same as in make_medals.py. */
+const RIBBON_COLORS: Record<Medal, { ribbon: string; stripe: string; medal: string }> = {
+  diamond: { ribbon: "#5b4fb0", stripe: "#d9f4ff", medal: "#bfe9fa" },
+  gold: { ribbon: "#c0392b", stripe: "#f6d365", medal: "#f2b824" },
+  silver: { ribbon: "#2d5f9a", stripe: "#e8edf2", medal: "#c3ccd6" },
+  bronze: { ribbon: "#2f7a55", stripe: "#efd9b4", medal: "#c47d43" },
+  bad_rock: { ribbon: "#8d8a84", stripe: "#a9a6a0", medal: "#86878a" },
 };
 
-/** A simple V-ribbon medal, used until the real PNGs are in shared/medals/. */
-function placeholderSvg(medal: Medal): Buffer {
-  const c = PLACEHOLDER_COLORS[medal];
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
-  <polyline points="40,0 512,700 984,0" fill="none" stroke="${c.ribbon}" stroke-width="90" stroke-linejoin="round"/>
-  <circle cx="512" cy="820" r="170" fill="${c.medal}" stroke="#00000033" stroke-width="12"/>
-  <circle cx="512" cy="820" r="120" fill="none" stroke="#ffffff66" stroke-width="10"/>
+/** A plain round medal, used until the real PNGs are in shared/medals/. */
+function placeholderDisc(medal: Medal): Buffer {
+  const c = RIBBON_COLORS[medal];
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${DISC_W}" height="${DISC_H}">
+  <rect x="${ANCHOR.x - 40}" y="10" width="80" height="60" rx="20" fill="#7a5a20"/>
+  <circle cx="${DISC_W / 2}" cy="240" r="230" fill="${c.medal}" stroke="#00000033" stroke-width="12"/>
 </svg>`);
 }
 
 const medalCache = new Map<Medal, Buffer>();
 
+/** The medal on its own (no ribbon), at its full size. */
 export async function medalImage(medal: Medal): Promise<Buffer> {
   const cached = medalCache.get(medal);
   if (cached) return cached;
-  const file = join(process.cwd(), "assets", "medals", MEDAL_FILES[medal]);
-  const image = existsSync(file) ? readFileSync(file) : await sharp(placeholderSvg(medal)).png().toBuffer();
+  const file = join(process.cwd(), "assets", "medals", DISC_FILES[medal]);
+  const image = existsSync(file) ? readFileSync(file) : await sharp(placeholderDisc(medal)).png().toBuffer();
   medalCache.set(medal, image);
   return image;
 }
 
-// Medals are resized per card, so keep the last few sizes. Capped so it can't grow without bound.
-const scaledCache = new Map<string, { data: Buffer; height: number }>();
+// The disc is resized per card, so keep the last few sizes. Capped so it can't grow without bound.
+const scaledCache = new Map<string, Buffer>();
 const SCALED_CACHE_MAX = 64;
 
-async function scaledMedal(medal: Medal, width: number): Promise<{ data: Buffer; height: number }> {
+async function scaledMedal(medal: Medal, width: number): Promise<Buffer> {
   const key = `${medal}:${width}`;
   const hit = scaledCache.get(key);
   if (hit) return hit;
-  const { data, info } = await sharp(await medalImage(medal))
-    .resize({ width })
-    .png()
-    .toBuffer({ resolveWithObject: true });
+  // Width only: the height follows, so the medal is never stretched.
+  const data = await sharp(await medalImage(medal)).resize({ width }).png().toBuffer();
   if (scaledCache.size >= SCALED_CACHE_MAX) scaledCache.delete(scaledCache.keys().next().value!);
-  const entry = { data, height: info.height };
-  scaledCache.set(key, entry);
-  return entry;
+  scaledCache.set(key, data);
+  return data;
 }
 
-interface Placement {
-  left: number;
-  top: number;
-  width: number;
+/** The ribbon arms leave the join at this angle above the horizontal, one to each side. */
+const ARM_ANGLE_DEG = 45;
+
+export interface Placement {
+  crop: { left: number; top: number; side: number };
+  /** Where the two ribbon arms meet, in card pixels. */
+  vertex: { x: number; y: number };
+  /** The medal disc (uniformly scaled), top left corner and width, in card pixels. */
+  medal: { left: number; top: number; width: number };
+  /** Ribbon thickness. */
+  ribbonWidth: number;
 }
 
-/** Where the medal goes on the 1080 card, given the rock's box in the original image. */
-export function placeMedal(width: number, height: number, box: RockBox | null): { crop: { left: number; top: number; side: number }; medal: Placement } {
+/**
+ * Where the ribbon and medal go on the 1080 card, given the rock's box in the original image.
+ * The ribbon arms meet near the middle of the rock and run out to the sides; the medal hangs from the join.
+ */
+export function placeMedal(width: number, height: number, box: RockBox | null): Placement {
   const side = Math.min(width, height);
   const cx = box ? (box.x + box.w / 2) * width : width / 2;
   const cy = box ? (box.y + box.h / 2) * height : height / 2;
@@ -80,22 +93,59 @@ export function placeMedal(width: number, height: number, box: RockBox | null): 
   const crop = { left, top, side };
   const scale = CARD_SIZE / side;
 
-  if (!box || box.w < 0.05) {
-    const w = Math.round(0.45 * CARD_SIZE);
-    return { crop, medal: { width: w, left: Math.round((CARD_SIZE - w) / 2), top: Math.round(0.62 * CARD_SIZE - w / 2) } };
+  // The rock on the card. With no usable box, assume a rock in the middle of the picture.
+  let rock = { x: 0.275 * CARD_SIZE, y: 0.4 * CARD_SIZE, w: 0.45 * CARD_SIZE, h: 0.35 * CARD_SIZE };
+  if (box && box.w >= 0.05) {
+    rock = { x: (box.x * width - left) * scale, y: (box.y * height - top) * scale, w: box.w * width * scale, h: box.h * height * scale };
   }
 
-  const bx = (box.x * width - left) * scale;
-  const by = (box.y * height - top) * scale;
-  const bw = box.w * width * scale;
-  const bh = box.h * height * scale;
-  // The medal disc is about 0.375 of the graphic's width, centered 0.79 of the way down it.
-  // Size it so the disc is about a third of the rock's width (not too big on a small rock, not
-  // huge on a big one), and put the disc on the lower front of the rock so the ribbon drapes over the top.
-  const w = Math.round(Math.min(Math.max(0.9 * bw, 0.13 * CARD_SIZE), 0.7 * CARD_SIZE));
-  const discY = by + 0.68 * bh;
-  const medalTop = Math.min(Math.round(discY - 0.79 * w), CARD_SIZE - w);
-  return { crop, medal: { width: w, left: Math.round(bx + bw / 2 - w / 2), top: medalTop } };
+  // The medal keeps its shape; only its overall size follows the rock, within limits.
+  const mw = Math.round(Math.min(Math.max(0.4 * rock.w, 0.16 * CARD_SIZE), 0.26 * CARD_SIZE));
+  const s = mw / DISC_W;
+  const mh = Math.round(DISC_H * s);
+  const mleft = Math.round(Math.min(Math.max(rock.x + rock.w / 2 - ANCHOR.x * s, 0), CARD_SIZE - mw));
+  // The join sits a little above the rock's middle, so the medal hangs on the rock's front.
+  const wantedTop = rock.y + 0.3 * rock.h - ANCHOR.y * s;
+  const mtop = Math.round(Math.min(Math.max(wantedTop, 0), CARD_SIZE - mh));
+
+  return {
+    crop,
+    vertex: { x: mleft + ANCHOR.x * s, y: mtop + ANCHOR.y * s },
+    medal: { left: mleft, top: mtop, width: mw },
+    ribbonWidth: Math.round(0.4 * mw),
+  };
+}
+
+/** The two ribbon arms, from the join out past the edges of the card. Clipped by the card. */
+function ribbonSvg(medal: Medal, p: Placement): Buffer {
+  const c = RIBBON_COLORS[medal];
+  const { x, y } = p.vertex;
+  const a = (ARM_ANGLE_DEG * Math.PI) / 180;
+  const reach = 3 * CARD_SIZE;
+  const dx = Math.cos(a) * reach;
+  const dy = Math.sin(a) * reach;
+  const v = (sign: number) => `${(x + sign * dx).toFixed(1)},${(y - dy).toFixed(1)}`;
+  const f = (n: number) => n.toFixed(1);
+  const both = `${v(-1)} ${f(x)},${f(y)} ${v(1)}`;
+  const right = `${f(x)},${f(y)} ${v(1)}`;
+  const shade = darken(c.ribbon, 0.8);
+  const w = p.ribbonWidth;
+  const stripe = Math.round(w * 0.3);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_SIZE}" height="${CARD_SIZE}">
+  <defs><filter id="sh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity="0.35"/></filter></defs>
+  <g filter="url(#sh)" fill="none" stroke-linejoin="miter" stroke-miterlimit="10">
+    <polyline points="${both}" stroke="${c.ribbon}" stroke-width="${w}"/>
+    <polyline points="${right}" stroke="${shade}" stroke-width="${w}"/>
+  </g>
+  <g fill="none" stroke-linejoin="miter" stroke-miterlimit="10">
+    <polyline points="${both}" stroke="${c.stripe}" stroke-width="${stripe}"/>
+  </g>
+</svg>`);
+}
+
+function darken(hex: string, k: number): string {
+  const n = (i: number) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k);
+  return `rgb(${n(1)},${n(3)},${n(5)})`;
 }
 
 /**
@@ -104,31 +154,15 @@ export function placeMedal(width: number, height: number, box: RockBox | null): 
  */
 export async function makeCompositeCard(photo: Buffer, box: RockBox | null, medal: Medal): Promise<Buffer> {
   const meta = await sharp(photo).metadata();
-  const width = meta.width!;
-  const height = meta.height!;
-  const { crop, medal: m } = placeMedal(width, height, box);
+  const p = placeMedal(meta.width!, meta.height!, box);
 
   const base = sharp(photo)
-    .extract({ left: crop.left, top: crop.top, width: crop.side, height: crop.side })
+    .extract({ left: p.crop.left, top: p.crop.top, width: p.crop.side, height: p.crop.side })
     .resize(CARD_SIZE, CARD_SIZE);
 
-  // sharp can't place an overlay that hangs off the edge, so cut the medal to the visible part.
-  const { data: scaled, height: mh } = await scaledMedal(medal, m.width);
-  const visLeft = Math.max(m.left, 0);
-  const visTop = Math.max(m.top, 0);
-  const visRight = Math.min(m.left + m.width, CARD_SIZE);
-  const visBottom = Math.min(m.top + mh, CARD_SIZE);
-
-  const layers: OverlayOptions[] = [];
-  if (visRight > visLeft && visBottom > visTop) {
-    const fullyVisible = visLeft === m.left && visTop === m.top && visRight === m.left + m.width && visBottom === m.top + mh;
-    const piece = fullyVisible
-      ? scaled
-      : await sharp(scaled)
-          .extract({ left: visLeft - m.left, top: visTop - m.top, width: visRight - visLeft, height: visBottom - visTop })
-          .png()
-          .toBuffer();
-    layers.push({ input: piece, left: visLeft, top: visTop });
-  }
+  const layers: OverlayOptions[] = [
+    { input: ribbonSvg(medal, p), left: 0, top: 0 },
+    { input: await scaledMedal(medal, p.medal.width), left: p.medal.left, top: p.medal.top },
+  ];
   return base.composite(layers).jpeg({ quality: CARD_JPEG_QUALITY }).toBuffer();
 }
