@@ -7,14 +7,18 @@ export default function CaveBackdrop() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const root = document.documentElement;
     let frame = 0;
+    let last = 0;
     const tick = (ms: number) => {
+      frame = requestAnimationFrame(tick);
+      // ~20 fps is plenty for a flicker and saves a full-page restyle + repaint on every frame.
+      if (ms - last < 50 || document.hidden) return;
+      last = ms;
       const s = ms / 1000;
       let f = 0.6 + 0.12 * Math.sin(s * 7.1) + 0.09 * Math.sin(s * 13.7 + 1.3) + 0.06 * Math.sin(s * 23.3 + 0.4) + 0.05 * Math.sin(s * 3.1);
       if (Math.random() < 0.03) f += 0.12;
       f = Math.max(0.35, Math.min(0.95, f));
       root.style.setProperty("--f", f.toFixed(3));
       root.style.setProperty("--x", (50 + 7 * Math.sin(s * 1.3) + 3 * Math.sin(s * 4.1)).toFixed(1) + "%");
-      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);

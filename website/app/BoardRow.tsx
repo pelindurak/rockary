@@ -21,7 +21,7 @@ export default function BoardRow({ entry, highlight, onOpen }: { entry: Entry; h
   const body = (
     <>
       <b className="rank">{entry.rank}</b>
-      <img className="thumb" src={entry.card_url} alt="" loading="lazy" width={64} height={64} />
+      <img className="thumb" src={entry.card_url} alt="" loading="lazy" decoding="async" width={64} height={64} />
       <span className="who">
         <span className="initials">{entry.initials}</span>
         <span className="note">{entry.comment}</span>
