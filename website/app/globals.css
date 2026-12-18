@@ -242,4 +242,5 @@ html.painted .thumb { filter: url(#edge); }
 
 /* Full-width button under the top 10 */
 a.btn { display: inline-block; text-decoration: none; }
-.btn.wide { display: block; width: 100%; text-align: center; font-size: 19px; padding: 14px 16px; }
+.after-rows { max-width: none; }
+.btn.wide { display: block; box-sizing: border-box; width: 100%; max-width: 100%; margin: 0 auto; text-align: center; font-size: 19px; padding: 14px 16px; }
