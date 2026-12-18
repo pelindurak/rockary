@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import "./globals.css";
+import CaveBackdrop from "./CaveBackdrop";
 
 export const metadata = {
   title: "Rockary",
@@ -7,11 +9,14 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className="painted">
       <head>
         <script defer src="https://app.merryshipmas.com/u.js" data-project="rockary"></script>
       </head>
-      <body style={{ fontFamily: "Inter, system-ui, sans-serif", margin: 0 }}>{children}</body>
+      <body>
+        <CaveBackdrop />
+        {children}
+      </body>
     </html>
   );
 }

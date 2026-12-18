@@ -1,7 +1,7 @@
 "use client";
 // Minimal upload form: pick a photo, shrink it in the browser, send it to /api/rate.
-// Styling comes later from the design elements.
-import { useState } from "react";
+// Cave-wall styling lives in globals.css and CaveBackdrop.tsx.
+import { useRef, useState } from "react";
 import { blobToBase64, shrinkPhotoInBrowser } from "@/lib/shrink-client";
 
 interface RateReply {
@@ -15,6 +15,7 @@ interface RateReply {
 export default function Home() {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<RateReply | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   async function onPick(file: File | undefined) {
     if (!file) return;
@@ -35,26 +36,67 @@ export default function Home() {
     }
   }
 
+  const medalName: Record<string, string> = {
+    diamond: "Diamond medal",
+    gold: "Gold medal",
+    silver: "Silver medal",
+    bronze: "Bronze medal",
+    bad_rock: "Bad rock",
+  };
+
   return (
-    <main style={{ maxWidth: 480, margin: "0 auto", padding: 24 }}>
-      <h1>Rockary</h1>
-      <p>Rate your rock. Earn a medal. Make the top 100.</p>
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        disabled={busy}
-        onChange={(event) => onPick(event.target.files?.[0])}
-      />
-      {busy && <p>Judging your rock...</p>}
+    <main className="app">
+      <section className="slab center">
+        <h1>Rockary</h1>
+        <p>Rate your rock. Earn a medal. Make the top 100.</p>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          disabled={busy}
+          hidden
+          onChange={(event) => onPick(event.target.files?.[0])}
+        />
+        <button
+          type="button"
+          className="hand"
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
+          aria-label="Upload a rock photo"
+        >
+          <svg viewBox="0 0 200 220" aria-hidden="true">
+            <g filter="url(#spray)" stroke="#a8321f" fill="#a8321f" strokeLinecap="round">
+              <ellipse cx="100" cy="150" rx="48" ry="52" stroke="none" />
+              <g strokeWidth="17" fill="none">
+                <path d="M64 125L44 70" />
+                <path d="M82 108L74 42" />
+                <path d="M102 102L102 30" />
+                <path d="M122 108L132 46" />
+                <path d="M142 150L184 116" />
+              </g>
+            </g>
+          </svg>
+          <span>Upload a rock photo</span>
+        </button>
+        {busy && <p role="status">Judging your rock...</p>}
+      </section>
       {reply?.status === "ok" && reply.card_url && (
-        <>
-          <p>
-            Score: {reply.overall} / 10. {reply.medal === "bad_rock" ? "Bad rock." : `${reply.medal} medal.`}
-          </p>
-          <img src={reply.card_url} alt="Your rock card" style={{ maxWidth: "100%" }} />
-        </>
+        <section className="slab">
+          <img src={reply.card_url} alt="Your rock card" className="card-frame" />
+          <div className="res">
+            <div className="score">
+              {reply.overall}
+              <small> / 10</small>
+            </div>
+            <div className={`medal-name medal-${reply.medal}`}>{medalName[reply.medal ?? ""] ?? reply.medal}</div>
+          </div>
+        </section>
       )}
-      {reply && reply.status !== "ok" && <p>{reply.message}</p>}
+      {reply && reply.status !== "ok" && (
+        <section className="slab center">
+          <p className="error">{reply.message}</p>
+        </section>
+      )}
     </main>
   );
 }

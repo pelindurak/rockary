@@ -1,0 +1,167 @@
+/* Cave-wall look: palette, wall layers, firelight and painted panels.
+   Look only. No copy or behavior lives here. Remove class "painted" on <html> to get the plain look. */
+:root {
+  --ochre: #c8843a;
+  --rust: #8f3b22;
+  --umber: #3a2215;
+  --char: #17100c;
+  --bone: #efe3c8;
+  --red: #a8321f;
+  --f: 0.65;
+  --x: 50%;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--char); }
+body {
+  margin: 0;
+  position: relative;
+  overflow-x: hidden;
+  min-height: 100vh;
+  font: 17px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--bone);
+  background: var(--umber);
+}
+
+/* Wall layers (scroll with the page) */
+.wl { position: absolute; inset: 0; pointer-events: none; }
+.wall {
+  background:
+    radial-gradient(ellipse at 20% 25%, #b9732f, transparent 55%) 0 0 / 100% 1100px repeat-y,
+    radial-gradient(ellipse at 80% 65%, #9a4a24, transparent 60%) 0 0 / 100% 1100px repeat-y,
+    linear-gradient(#a8622b, #7a3f1c);
+}
+.art { opacity: 0.6; }
+.tex { mix-blend-mode: overlay; }
+/* Light layers (fixed to the viewport) */
+.layer { position: fixed; inset: 0; pointer-events: none; }
+.fire {
+  background: radial-gradient(ellipse 95% 80% at var(--x) 108%,
+    rgba(255, 175, 70, calc(var(--f) * 0.95)) 0%,
+    rgba(230, 105, 30, calc(var(--f) * 0.55)) 38%,
+    rgba(90, 35, 10, 0) 78%);
+  mix-blend-mode: screen;
+}
+.dark { background: linear-gradient(to top, rgba(8, 4, 2, 0) 0%, rgba(8, 4, 2, 0.5) 55%, rgba(8, 4, 2, 0.9) 100%); }
+
+/* Content column */
+.app {
+  position: relative;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(48px, env(safe-area-inset-bottom));
+}
+h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.1; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 0 0 10px; }
+p { margin: 0 0 12px; max-width: 60ch; }
+.center { text-align: center; }
+.center p { margin-inline: auto; }
+:focus-visible { outline: 3px solid var(--bone); outline-offset: 2px; }
+
+/* Panels */
+.slab {
+  background: rgba(23, 16, 12, 0.82);
+  border: 2px solid rgba(239, 227, 200, 0.2);
+  border-radius: 12px 5px 14px 6px;
+  padding: 20px;
+  margin-bottom: 18px;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Buttons */
+.btn {
+  font: inherit;
+  font-weight: 600;
+  color: var(--bone);
+  background: var(--char);
+  border: 2px solid rgba(239, 227, 200, 0.35);
+  border-radius: 10px 4px 12px 5px;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--bone); }
+.btn.main { background: var(--red); border-color: #d8664a; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Hand-stencil upload button */
+.hand {
+  position: relative;
+  display: block;
+  margin: 12px auto;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  width: 200px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.hand svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 0 calc(var(--f) * 18px) rgba(255, 150, 60, 0.7));
+  transition: transform 0.15s;
+}
+.hand span {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 52%;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.15;
+  color: var(--bone);
+  text-shadow: 0 2px 4px #000;
+}
+.hand:hover:not(:disabled) svg { transform: scale(1.03); }
+.hand:disabled { cursor: progress; opacity: 0.6; }
+
+/* Result */
+.card-frame {
+  width: 100%;
+  border: 3px solid var(--bone);
+  border-radius: 6px 14px 5px 12px;
+  box-shadow: 0 0 0 3px var(--char);
+  display: block;
+}
+.score { font-size: 72px; font-weight: 800; line-height: 1; }
+.score small { font-size: 28px; opacity: 0.7; font-weight: 700; }
+.medal-name { font-size: 22px; font-weight: 700; }
+.medal-diamond { color: #cfe8f5; }
+.medal-gold { color: #e0a63a; }
+.medal-silver { color: #d3d6d0; }
+.medal-bronze { color: #cf8a55; }
+.medal-bad_rock { color: #b4b0aa; }
+.res { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin: 16px 0; }
+.error { color: #ff9d84; font-size: 20px; font-weight: 700; }
+
+/* Painted look (all scoped here so it is easy to revert) */
+html.painted .slab { position: relative; isolation: isolate; background: none; border: 0; box-shadow: none; }
+html.painted .slab::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: rgba(23, 16, 12, 0.8); border-radius: 12px 5px 14px 6px; filter: url(#edge);
+}
+html.painted .slab::after {
+  content: ""; position: absolute; inset: -2px; z-index: -1;
+  border: 4px solid rgba(239, 227, 200, 0.55); border-radius: 12px 5px 14px 6px;
+  filter: url(#paint); pointer-events: none;
+}
+html.painted .slab:nth-of-type(odd) { transform: rotate(-0.35deg); }
+html.painted .slab:nth-of-type(even) { transform: rotate(0.4deg); }
+html.painted .btn { position: relative; isolation: isolate; background: none; border: 0; }
+html.painted .btn::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: var(--char); border-radius: 10px 4px 12px 5px; filter: url(#edge);
+}
+html.painted .btn.main::before { background: var(--red); }
+html.painted .btn::after {
+  content: ""; position: absolute; inset: -1px; z-index: -1;
+  border: 3px solid rgba(239, 227, 200, 0.6); border-radius: 10px 4px 12px 5px;
+  filter: url(#paint); pointer-events: none;
+}
+html.painted .btn.main::after { border-color: #e07a5c; }
+html.painted .btn:hover::after { border-color: var(--bone); }
+html.painted .card-frame { filter: url(#edge); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
