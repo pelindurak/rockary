@@ -70,6 +70,9 @@ async function scaledMedal(medal: Medal, width: number): Promise<Buffer> {
 /** The ribbon arms leave the join at this angle above the horizontal, one to each side. */
 const ARM_ANGLE_DEG = 50;
 
+/** The ribbon is cut at this fraction of the rock's box ellipse. Under 1, so a rounded or irregular rock never has ribbon ends sticking out past its edge. */
+const ROCK_CLIP = 0.88;
+
 export interface Placement {
   crop: { left: number; top: number; side: number };
   /** The rock on the card, in card pixels. The ribbon arms end at its edge, as if they went around the back. */
@@ -136,7 +139,7 @@ function ribbonSvg(medal: Medal, p: Placement): Buffer {
   const stripe = Math.round(w * 0.3);
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_SIZE}" height="${CARD_SIZE}">
   <defs><filter id="sh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity="0.35"/></filter></defs>
-  <clipPath id="rock"><ellipse cx="${f(p.rock.x + p.rock.w / 2)}" cy="${f(p.rock.y + p.rock.h / 2)}" rx="${f(p.rock.w / 2)}" ry="${f(p.rock.h / 2)}"/></clipPath>
+  <clipPath id="rock"><ellipse cx="${f(p.rock.x + p.rock.w / 2)}" cy="${f(p.rock.y + p.rock.h / 2)}" rx="${f((p.rock.w / 2) * ROCK_CLIP)}" ry="${f((p.rock.h / 2) * ROCK_CLIP)}"/></clipPath>
   <g clip-path="url(#rock)">
   <g filter="url(#sh)" fill="none" stroke-linejoin="miter" stroke-miterlimit="10">
     <polyline points="${both}" stroke="${c.ribbon}" stroke-width="${w}"/>
