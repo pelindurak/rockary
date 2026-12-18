@@ -1,5 +1,6 @@
 // Store backed by Supabase (Postgres + Storage). Server only: uses the service role key.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { CleanupStore } from "./cleanup";
 import type { RejectCode } from "./messages";
 import type { RatingRow, Source, Store } from "./rate";
 
@@ -83,5 +84,31 @@ export const supabaseStore: Store = {
   async logRejection(code: RejectCode, source: Source) {
     const { error } = await db().from("rejections").insert({ reject_code: code, source });
     if (error) throw error;
+  },
+};
+
+export const supabaseCleanupStore: CleanupStore = {
+  async deleteExpiredRatings(cutoff, limit) {
+    // One SQL function (schema.sql), so the "never on the leaderboard" rule lives in the database.
+    const { data, error } = await db().rpc("delete_expired_ratings", { p_cutoff: cutoff.toISOString(), p_limit: limit });
+    if (error) throw error;
+    return ((data ?? []) as Array<{ card_path: string }>).map((row) => row.card_path);
+  },
+
+  async deleteCards(paths) {
+    const { error } = await db().storage.from(CARDS_BUCKET).remove(paths);
+    if (error) throw error;
+  },
+
+  async deleteStaleUploads(cutoff) {
+    const { data, error } = await db().storage.from(UPLOADS_BUCKET).list("", { limit: 1000 });
+    if (error) throw error;
+    const stale = (data ?? [])
+      .filter((file) => file.created_at && new Date(file.created_at) < cutoff)
+      .map((file) => file.name);
+    if (stale.length === 0) return 0;
+    const removed = await db().storage.from(UPLOADS_BUCKET).remove(stale);
+    if (removed.error) throw removed.error;
+    return stale.length;
   },
 };

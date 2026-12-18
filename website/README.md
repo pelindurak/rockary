@@ -20,3 +20,18 @@ Keep every API key (`ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_SERVI
 - **Photos by link (fastest for the agent).** Set `PHOTO_HOSTS` in Vercel to the host ASI:One serves photos from (comma-separated; an entry also allows its subdomains). Then the agent sends only the photo's link and the server downloads it directly, skipping the upload to Supabase. Find the host in the agent logs, on the line `Rockary photo host: ...`. With it empty, the agent falls back to the slower way, and nothing breaks. The server refuses any other host, any non-`https` link, redirects, and anything over 8 MB.
 - A first request after the site has been idle is slower, because the function has to start and load `sharp`.
 
+## Daily cleanup
+
+Old cards would pile up in storage, so `GET /api/cron/cleanup` runs every day at 03:00 UTC (see [`vercel.json`](vercel.json)). It deletes ratings older than 7 days that never joined the leaderboard, and their card files, up to 2000 per run. A rating on the leaderboard is never deleted. It also removes files left in the private `uploads` bucket for over 24 hours.
+
+To turn it on:
+1. Run [`supabase/schema.sql`](supabase/schema.sql) again (it adds the `delete_expired_ratings` function).
+2. In Vercel, add `CRON_SECRET` (a long random string) to the environment variables and redeploy. Vercel sends it to the route automatically. Without it the route refuses every request.
+3. Make sure the Vercel project's Root Directory is `website`, so Vercel finds `vercel.json`. Then check Settings → Cron Jobs.
+
+To run it by hand (replace the secret and address), and see the counts it returns:
+```powershell
+curl.exe -H "Authorization: Bearer YOUR_CRON_SECRET" https://rockary.vercel.app/api/cron/cleanup
+```
+The reply looks like `{"status":"ok","ratings_deleted":12,"cards_failed":0,"uploads_deleted":0}`. If `cards_failed` is above 0, those rows are gone but their card files stay in storage, unused.
+

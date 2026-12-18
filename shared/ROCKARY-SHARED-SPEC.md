@@ -317,7 +317,7 @@ Variants:
 
 **rate_hits:** the rate-limit log. The `rate_allow` database function counts the last hour and records a hit in one call, and now and then deletes rows older than 2 hours so the table stays small. Cards made before the JPEG change are still `.png` files; each rating stores its own `card_path`.
 
-**Cleanup:** delete cards and ratings for rocks that never joined the board after 7 days.
+**Cleanup:** `GET /api/cron/cleanup` runs daily at 03:00 UTC (Vercel Cron, `website/vercel.json`) and needs `Authorization: Bearer <CRON_SECRET>`; with `CRON_SECRET` unset it refuses everyone. It deletes ratings older than 7 days that never joined the board (not claimed and no leaderboard entry), then their card files, up to 2000 per run. A rating on the leaderboard is never deleted, however old, because its leaderboard row would go with it. It also clears files left in the private `uploads` bucket for more than 24 hours. The rule lives in the database function `delete_expired_ratings` (`schema.sql`). Side effects: a photo whose rating was deleted is rated again if sent again, and a card link shared outside the board stops working after 7 days.
 
 ---
 

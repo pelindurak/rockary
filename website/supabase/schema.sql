@@ -71,6 +71,28 @@ $$;
 revoke execute on function rate_allow(text, int) from public, anon, authenticated;
 grant execute on function rate_allow(text, int) to service_role;
 
+-- Daily cleanup (shared spec section 10): deletes ratings older than p_cutoff that never joined the board
+-- and returns their card paths. A rating with a leaderboard entry is never touched: deleting it would
+-- delete the entry too (on delete cascade). Called by /api/cron/cleanup.
+create or replace function delete_expired_ratings(p_cutoff timestamptz, p_limit int)
+returns table (card_path text)
+language sql
+as $$
+  with doomed as (
+    select r.id from ratings r
+    where r.created_at < p_cutoff
+      and r.claimed = false
+      and not exists (select 1 from leaderboard_entries e where e.rating_id = r.id)
+    order by r.created_at
+    limit p_limit
+  )
+  delete from ratings
+  where id in (select id from doomed)
+  returning ratings.card_path;
+$$;
+revoke execute on function delete_expired_ratings(timestamptz, int) from public, anon, authenticated;
+grant execute on function delete_expired_ratings(timestamptz, int) to service_role;
+
 -- Only the server (service role key) touches these tables. No public access.
 alter table ratings enable row level security;
 alter table leaderboard_entries enable row level security;

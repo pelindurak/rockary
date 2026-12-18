@@ -158,7 +158,7 @@ Use the API's `message` exactly when there is one. Otherwise:
 3. Card image per section 8: the AI card first (`CARD_MODE=ai`), with the composite card as the fallback, using the medal PNGs from section 9 (stored as static assets).
 4. Medal jingle per section 13: return the static jingle URL for the medal.
 5. Leaderboard rules per section 7, data per section 10, blocklist per section 11, limits per section 12.
-6. A daily cleanup job (section 10), for example a Vercel cron job.
+6. A daily cleanup job (shared spec section 10): `GET /api/cron/cleanup`, run by Vercel Cron from `vercel.json`, protected by `CRON_SECRET`.
 7. CORS: allow the website's own origin. The agent calls server to server, so it needs no CORS.
 8. Never send any server secret (section 1) to the browser.
 
