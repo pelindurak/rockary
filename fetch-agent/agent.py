@@ -122,10 +122,11 @@ async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage):
         photo_url=_photo_link(photo) if photo else None,
         log=ctx.logger.info,
     )
-    await ctx.send(sender, _message(TextContent(type="text", text=str(reply))))
     if getattr(reply, "card", None):
-        # ASI:One shows this as a form: name and comment for the rock that just went on the leaderboard.
-        await ctx.send(sender, _card_message(rockary.CARD_TEXT, "custom", reply.card))
+        # One message: the result text, then (in ASI:One) a form for the name and comment of the rock on the leaderboard.
+        await ctx.send(sender, _card_message(str(reply), "custom", reply.card))
+    else:
+        await ctx.send(sender, _message(TextContent(type="text", text=str(reply))))
 
     # After the reply, so telemetry never slows it down.
     await asyncio.to_thread(_post_ping, sender)
