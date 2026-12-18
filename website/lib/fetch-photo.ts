@@ -16,33 +16,45 @@ export function hostAllowed(hostname: string, hosts: string[]): boolean {
   return hosts.some((entry) => host === entry || host.endsWith(`.${entry}`));
 }
 
+export interface FetchOptions {
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  /** Called with a short reason code when the photo is refused. Never holds the link or photo data. */
+  onRefuse?: (reason: string) => void;
+}
+
 /** Returns the photo's bytes, or null if the link isn't allowed, can't be fetched, or is too big. */
 export async function fetchPhoto(
   rawUrl: unknown,
   hosts: string[],
   maxBytes: number,
-  timeoutMs = 5000,
-  fetchImpl: typeof fetch = fetch,
+  { timeoutMs = 5000, fetchImpl = fetch, onRefuse = () => undefined }: FetchOptions = {},
 ): Promise<Buffer | null> {
-  if (typeof rawUrl !== "string" || rawUrl.length > 2048 || hosts.length === 0) return null;
+  const refuse = (reason: string): null => {
+    onRefuse(reason);
+    return null;
+  };
+  if (typeof rawUrl !== "string" || rawUrl.length > 2048) return refuse("bad_link");
+  if (hosts.length === 0) return refuse("no_hosts_configured");
   let url: URL;
   try {
     url = new URL(rawUrl);
   } catch {
-    return null;
+    return refuse("bad_link");
   }
   // Plain https only, on the standard port, with no login in the link.
-  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) return null;
-  if (!hostAllowed(url.hostname, hosts)) return null;
+  if (url.protocol !== "https:") return refuse(`not_https(${url.protocol.replace(":", "")})`);
+  if (url.port !== "" || url.username || url.password) return refuse("port_or_login_in_link");
+  if (!hostAllowed(url.hostname, hosts)) return refuse("host_not_allowed");
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     // Redirects are refused: a trusted host could otherwise bounce us to one that isn't.
     const response = await fetchImpl(url, { redirect: "error", signal: controller.signal });
-    if (!response.ok || !response.body) return null;
+    if (!response.ok || !response.body) return refuse(`http_${response.status}`);
     const declared = Number(response.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > maxBytes) return null;
+    if (Number.isFinite(declared) && declared > maxBytes) return refuse("too_big");
 
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -53,14 +65,21 @@ export async function fetchPhoto(
       total += value.length;
       if (total > maxBytes) {
         await reader.cancel();
-        return null;
+        return refuse("too_big");
       }
       chunks.push(value);
     }
-    return total === 0 ? null : Buffer.concat(chunks);
-  } catch {
-    return null;
+    return total === 0 ? refuse("empty") : Buffer.concat(chunks);
+  } catch (error) {
+    // A refused redirect shows up as a TypeError whose cause names it.
+    const name = error instanceof Error ? error.name : "error";
+    return refuse(controller.signal.aborted ? "timeout" : `fetch_failed(${name}${redirected(error) ? ",redirect" : ""})`);
   } finally {
     clearTimeout(timer);
   }
+}
+
+function redirected(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? "")}` : "";
+  return /redirect/i.test(text);
 }

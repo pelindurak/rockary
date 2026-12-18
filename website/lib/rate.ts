@@ -123,7 +123,12 @@ export interface Deps {
   /** Hosts the server may download `image_url` photos from (agent only). Empty means none. */
   photoHosts?: string[];
   /** Downloads a photo from a link. Defaults to the real, restricted download; tests swap it. */
-  fetchPhoto?: (url: unknown, hosts: string[], maxBytes: number) => Promise<Buffer | null>;
+  fetchPhoto?: (
+    url: unknown,
+    hosts: string[],
+    maxBytes: number,
+    onRefuse?: (reason: string) => void,
+  ) => Promise<Buffer | null>;
 }
 
 export interface RateRequest {
@@ -237,10 +242,16 @@ async function readUploadedImage(
 /** The photo at `image_url` (agent only, hosts on the allowlist only), or null. */
 async function readLinkedImage(body: unknown, source: Source, deps: Deps): Promise<Buffer | null> {
   if (source !== "asi1") return null;
-  const download = deps.fetchPhoto ?? ((url, hosts, max) => fetchPhoto(url, hosts, max));
-  const data = await download((body as Record<string, unknown>).image_url, deps.photoHosts ?? [], MAX_IMAGE_BYTES);
-  if (!data || data.length === 0 || data.length > MAX_IMAGE_BYTES) return null;
-  return sniffMime(data) ? data : null;
+  const download = deps.fetchPhoto ?? ((url, hosts, max, onRefuse) => fetchPhoto(url, hosts, max, { onRefuse }));
+  // Reason codes only (see fetch-photo.ts), so a refused link can be diagnosed without logging the link.
+  const why = (reason: string) => deps.log?.(`photo link refused: ${reason}`);
+  const data = await download((body as Record<string, unknown>).image_url, deps.photoHosts ?? [], MAX_IMAGE_BYTES, why);
+  if (!data) return null;
+  if (data.length === 0 || data.length > MAX_IMAGE_BYTES || !sniffMime(data)) {
+    why("not_a_jpeg_png_or_webp");
+    return null;
+  }
+  return data;
 }
 
 export async function rate(req: RateRequest, deps: Deps): Promise<RateResponse> {

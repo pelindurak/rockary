@@ -331,6 +331,29 @@ describe("photos fetched from a link by the agent", () => {
     expect(judgeCalls).toBe(0);
   });
 
+  it("logs why a link was refused, with no link in it", async () => {
+    const lines: string[] = [];
+    const fetchPhoto = async (_u: unknown, _h: string[], _m: number, onRefuse?: (r: string) => void) => {
+      onRefuse?.("http_403");
+      return null;
+    };
+    await rate(
+      { body: { image_url: LINK }, source: "asi1", clientKey: "x" },
+      deps(ROCK, { fetchPhoto, photoHosts: ["photos.example.com"], log: (l) => lines.push(l) }),
+    );
+    expect(lines).toContain("photo link refused: http_403");
+    expect(lines.join("\n")).not.toContain("photos.example.com");
+  });
+
+  it("logs when the download is not an image", async () => {
+    const lines: string[] = [];
+    await rate(
+      { body: { image_url: LINK }, source: "asi1", clientKey: "x" },
+      deps(ROCK, { fetchPhoto: async () => Buffer.from("<html>"), photoHosts: ["photos.example.com"], log: (l) => lines.push(l) }),
+    );
+    expect(lines).toContain("photo link refused: not_a_jpeg_png_or_webp");
+  });
+
   it("does not use up the rate limit when the link is refused", async () => {
     await rate({ body: { image_url: LINK }, source: "asi1", clientKey: "x" }, deps(ROCK, { fetchPhoto: async () => null }));
     expect(store.hits.get("agent") ?? 0).toBe(0);

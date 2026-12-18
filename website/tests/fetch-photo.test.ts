@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fetchPhoto, hostAllowed, parseHosts } from "../lib/fetch-photo";
 
 const HOSTS = ["photos.example.com"];
+const URL_OK = "https://photos.example.com/a.jpg";
 const BYTES = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
 
 function fake(response: Response | Error, seen: { url?: string; init?: RequestInit } = {}) {
@@ -11,6 +12,13 @@ function fake(response: Response | Error, seen: { url?: string; init?: RequestIn
     if (response instanceof Error) throw response;
     return response;
   }) as unknown as typeof fetch;
+}
+
+/** Runs fetchPhoto and returns the bytes and the reason it gave for refusing (if any). */
+async function run(url: unknown, hosts: string[], fetchImpl: typeof fetch, timeoutMs = 1000, maxBytes = 1000) {
+  const reasons: string[] = [];
+  const data = await fetchPhoto(url, hosts, maxBytes, { fetchImpl, timeoutMs, onRefuse: (r) => reasons.push(r) });
+  return { data, reason: reasons[0] ?? null, count: reasons.length };
 }
 
 describe("parseHosts", () => {
@@ -36,51 +44,59 @@ describe("hostAllowed", () => {
 describe("fetchPhoto", () => {
   it("downloads from an allowed host and refuses redirects", async () => {
     const seen: { url?: string; init?: RequestInit } = {};
-    const data = await fetchPhoto("https://photos.example.com/a.jpg?t=1", HOSTS, 1000, 1000, fake(new Response(BYTES), seen));
-    expect(data).toEqual(Buffer.from(BYTES));
+    const r = await run("https://photos.example.com/a.jpg?t=1", HOSTS, fake(new Response(BYTES), seen));
+    expect(r.data).toEqual(Buffer.from(BYTES));
+    expect(r.reason).toBeNull();
     expect(seen.init?.redirect).toBe("error");
   });
 
-  it("refuses links it should never fetch, without making a request", async () => {
+  it("refuses links it should never fetch, without making a request, and says why", async () => {
     let calls = 0;
     const f = (async () => {
       calls++;
       return new Response(BYTES);
     }) as unknown as typeof fetch;
-    for (const url of [
-      "http://photos.example.com/a.jpg",
-      "https://other.example.com/a.jpg",
-      "https://photos.example.com:8443/a.jpg",
-      "https://user:pw@photos.example.com/a.jpg",
-      "https://127.0.0.1/a.jpg",
-      "https://169.254.169.254/latest/meta-data",
-      "file:///etc/passwd",
-      "not a url",
-      "https://photos.example.com/" + "a".repeat(3000),
-      42,
-      null,
-    ]) {
-      expect(await fetchPhoto(url, HOSTS, 1000, 1000, f)).toBeNull();
+    const cases: Array<[unknown, string]> = [
+      ["http://photos.example.com/a.jpg", "not_https(http)"],
+      ["https://other.example.com/a.jpg", "host_not_allowed"],
+      ["https://photos.example.com:8443/a.jpg", "port_or_login_in_link"],
+      ["https://user:pw@photos.example.com/a.jpg", "port_or_login_in_link"],
+      ["https://127.0.0.1/a.jpg", "host_not_allowed"],
+      ["https://169.254.169.254/latest/meta-data", "host_not_allowed"],
+      ["file:///etc/passwd", "not_https(file)"],
+      ["not a url", "bad_link"],
+      ["https://photos.example.com/" + "a".repeat(3000), "bad_link"],
+      [42, "bad_link"],
+      [null, "bad_link"],
+    ];
+    for (const [url, why] of cases) {
+      const r = await run(url, HOSTS, f);
+      expect(r.data).toBeNull();
+      expect(r.reason).toBe(why);
     }
     expect(calls).toBe(0);
   });
 
   it("fetches nothing when no hosts are configured", async () => {
-    expect(await fetchPhoto("https://photos.example.com/a.jpg", [], 1000, 1000, fake(new Response(BYTES)))).toBeNull();
+    const r = await run(URL_OK, [], fake(new Response(BYTES)));
+    expect(r).toMatchObject({ data: null, reason: "no_hosts_configured" });
   });
 
   it("refuses a response that says it is too big, or turns out to be", async () => {
     const declared = new Response(BYTES, { headers: { "content-length": "999999" } });
-    expect(await fetchPhoto("https://photos.example.com/a.jpg", HOSTS, 1000, 1000, fake(declared))).toBeNull();
-    const big = new Response(new Uint8Array(5000));
-    expect(await fetchPhoto("https://photos.example.com/a.jpg", HOSTS, 1000, 1000, fake(big))).toBeNull();
+    expect(await run(URL_OK, HOSTS, fake(declared))).toMatchObject({ data: null, reason: "too_big" });
+    expect(await run(URL_OK, HOSTS, fake(new Response(new Uint8Array(5000))))).toMatchObject({ data: null, reason: "too_big" });
   });
 
-  it("returns null for errors, empty bodies and failed requests", async () => {
-    const url = "https://photos.example.com/a.jpg";
-    expect(await fetchPhoto(url, HOSTS, 1000, 1000, fake(new Response("no", { status: 404 })))).toBeNull();
-    expect(await fetchPhoto(url, HOSTS, 1000, 1000, fake(new Response(new Uint8Array(0))))).toBeNull();
-    expect(await fetchPhoto(url, HOSTS, 1000, 1000, fake(new TypeError("redirect")))).toBeNull();
+  it("returns null with a reason for errors, empty bodies and failed requests", async () => {
+    expect(await run(URL_OK, HOSTS, fake(new Response("no", { status: 404 })))).toMatchObject({ reason: "http_404" });
+    expect(await run(URL_OK, HOSTS, fake(new Response(new Uint8Array(0))))).toMatchObject({ reason: "empty" });
+    expect(await run(URL_OK, HOSTS, fake(new TypeError("fetch failed")))).toMatchObject({ reason: "fetch_failed(TypeError)" });
+  });
+
+  it("names a refused redirect", async () => {
+    const error = new TypeError("fetch failed", { cause: new Error("unexpected redirect") });
+    expect(await run(URL_OK, HOSTS, fake(error))).toMatchObject({ reason: "fetch_failed(TypeError,redirect)" });
   });
 
   it("gives up after the timeout", async () => {
@@ -88,6 +104,11 @@ describe("fetchPhoto", () => {
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
       })) as unknown as typeof fetch;
-    expect(await fetchPhoto("https://photos.example.com/a.jpg", HOSTS, 1000, 30, slow)).toBeNull();
+    expect(await run(URL_OK, HOSTS, slow, 30)).toMatchObject({ data: null, reason: "timeout" });
+  });
+
+  it("never puts the link in a reason", async () => {
+    const r = await run("https://photos.example.com/secret-token-123.jpg", HOSTS, fake(new Response("no", { status: 403 })));
+    expect(r.reason).toBe("http_403");
   });
 });
