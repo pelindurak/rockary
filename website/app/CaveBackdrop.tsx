@@ -1,17 +1,46 @@
 "use client";
 // Cave wall, campfire light and the shared SVG filters. Look only.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 export default function CaveBackdrop() {
+  const fireRef = useRef<HTMLDivElement>(null);
+  const texRef = useRef<HTMLDivElement>(null);
+
+  // Small tiled grain, made once. Plain alpha speckle: no SVG noise filter, no blend mode.
+  useEffect(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const ctx = c.getContext("2d");
+    if (!ctx || !texRef.current) return;
+    const img = ctx.createImageData(128, 128);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.random() < 0.5 ? 0 : 255;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = Math.random() * 22;
+    }
+    ctx.putImageData(img, 0, 0);
+    texRef.current.style.backgroundImage = `url(${c.toDataURL()})`;
+  }, []);
+
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const root = document.documentElement;
+    // Set on the fire layer only, so the flicker never restyles the whole page.
+    const root = fireRef.current;
+    if (!root) return;
     let frame = 0;
     let last = 0;
+    let scrolling = false;
+    let scrollTimer = 0;
+    const onScroll = () => {
+      scrolling = true;
+      clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => { scrolling = false; }, 150);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
     const tick = (ms: number) => {
       frame = requestAnimationFrame(tick);
-      // ~20 fps is plenty for a flicker and saves a full-page restyle + repaint on every frame.
-      if (ms - last < 50 || document.hidden) return;
+      // ~20 fps is plenty for a flicker; hold it still while scrolling so scroll gets the whole frame.
+      if (ms - last < 50 || document.hidden || scrolling) return;
       last = ms;
       const s = ms / 1000;
       let f = 0.6 + 0.12 * Math.sin(s * 7.1) + 0.09 * Math.sin(s * 13.7 + 1.3) + 0.06 * Math.sin(s * 23.3 + 0.4) + 0.05 * Math.sin(s * 3.1);
@@ -21,7 +50,11 @@ export default function CaveBackdrop() {
       root.style.setProperty("--x", (50 + 7 * Math.sin(s * 1.3) + 3 * Math.sin(s * 4.1)).toFixed(1) + "%");
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(scrollTimer);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   return (
@@ -46,13 +79,8 @@ export default function CaveBackdrop() {
         </defs>
         <rect width="100%" height="100%" fill="url(#tile)" />
       </svg>
-      <div className="layer fire" aria-hidden="true" />
-      <svg className="wl tex" width="100%" height="100%" aria-hidden="true">
-        <filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch" /><feColorMatrix type="saturate" values="0" /></filter>
-        <filter id="c" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".008 .02" numOctaves="4" seed="7" /><feColorMatrix type="saturate" values="0" /></filter>
-        <rect width="100%" height="100%" filter="url(#n)" opacity=".4" />
-        <rect width="100%" height="100%" filter="url(#c)" opacity=".6" />
-      </svg>
+      <div ref={fireRef} className="layer fire" aria-hidden="true" />
+      <div ref={texRef} className="wl tex" aria-hidden="true" />
       <div className="layer dark" aria-hidden="true" />
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
         <filter id="spray"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="2" result="t" /><feDisplacementMap in="SourceGraphic" in2="t" scale="7" /></filter>

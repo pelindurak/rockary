@@ -32,7 +32,7 @@ body {
     linear-gradient(#a8622b, #7a3f1c);
 }
 .art { opacity: 0.6; }
-.tex { mix-blend-mode: overlay; }
+.tex { background-size: 128px 128px; }
 /* Light layers (fixed to the viewport) */
 .layer { position: fixed; inset: 0; pointer-events: none; }
 .fire {
@@ -40,7 +40,6 @@ body {
     rgba(255, 175, 70, calc(var(--f) * 0.95)) 0%,
     rgba(230, 105, 30, calc(var(--f) * 0.55)) 38%,
     rgba(90, 35, 10, 0) 78%);
-  mix-blend-mode: screen;
 }
 .dark { background: linear-gradient(to top, rgba(8, 4, 2, 0) 0%, rgba(8, 4, 2, 0.5) 55%, rgba(8, 4, 2, 0.9) 100%); }
 
@@ -100,7 +99,7 @@ p { margin: 0 0 12px; max-width: 60ch; }
   width: 100%;
   height: auto;
   display: block;
-  filter: drop-shadow(0 0 calc(var(--f) * 18px) rgba(255, 150, 60, 0.7));
+  filter: drop-shadow(0 0 12px rgba(255, 150, 60, 0.7));
   transition: transform 0.15s;
 }
 .hand span {
@@ -163,6 +162,9 @@ html.painted .btn::after {
 html.painted .btn.main::after { border-color: #e07a5c; }
 html.painted .btn:hover::after { border-color: var(--bone); }
 html.painted .card-frame { filter: url(#edge); }
+/* Cache each filtered shape as its own layer so scrolling moves a bitmap instead of re-running the SVG filter. */
+html.painted .slab::before, html.painted .slab::after, html.painted .btn::before, html.painted .btn::after,
+html.painted .row::before, html.painted .thumb, html.painted .card-frame { will-change: transform; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
