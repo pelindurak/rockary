@@ -10,11 +10,35 @@ import { score, type Medal, type Scores } from "./scoring";
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const AI_LONGEST_SIDE = 1600;
+/** Every photo is shrunk to about this size before the AI sees it and before it goes on a card. */
+export const PHOTO_MAX_BYTES = 800 * 1024;
 export const JUDGE_TIMEOUT_MS = 10_000;
 export const WEB_LIMIT_PER_HOUR = 10;
 export const AGENT_LIMIT_PER_HOUR = 300;
 
 export type Source = "web" | "asi1";
+
+/**
+ * Upright (EXIF-rotated) JPEG of at most `maxBytes`: lower quality first, then smaller dimensions.
+ * Keeps the aspect ratio, so a rock box measured in fractions still fits.
+ */
+export async function shrinkPhoto(original: Buffer, maxBytes = PHOTO_MAX_BYTES): Promise<Buffer> {
+  let side = AI_LONGEST_SIDE;
+  let out: Buffer = Buffer.alloc(0);
+  while (side >= 200) {
+    for (const quality of [85, 75, 65, 55]) {
+      out = await sharp(original)
+        .rotate()
+        .resize({ width: side, height: side, fit: "inside", withoutEnlargement: true })
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality, mozjpeg: true })
+        .toBuffer();
+      if (out.length <= maxBytes) return out;
+    }
+    side = Math.round(side * 0.8);
+  }
+  return out;
+}
 
 export interface RatingRow {
   id: string;
@@ -137,15 +161,12 @@ export async function rate(req: RateRequest, deps: Deps): Promise<RateResponse> 
   const existing = await deps.store.findRating(imageHash);
   if (existing) return okReply(existing, deps);
 
-  // Upright the photo once; the AI and the card both use this orientation.
+  // Shrink once, upright; the AI and the card both use this copy.
   let upright: Buffer;
   let forAi: Buffer;
   try {
-    upright = await sharp(original).rotate().toBuffer();
-    forAi = await sharp(upright)
-      .resize({ width: AI_LONGEST_SIDE, height: AI_LONGEST_SIDE, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 85 })
-      .toBuffer();
+    upright = await shrinkPhoto(original);
+    forAi = upright;
   } catch {
     return errorReply("bad_image");
   }

@@ -85,6 +85,7 @@ async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage):
         sender,
         text,
         fetch_image=_image_fetcher(ctx, photo) if photo else None,
+        log=ctx.logger.info,
     )
     await ctx.send(sender, _message(TextContent(type="text", text=reply)))
 

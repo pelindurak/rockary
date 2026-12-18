@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CARD_SIZE, makeCompositeCard, placeMedal } from "../lib/card";
 import { JudgeTimeout, type Verdict } from "../lib/judge";
-import { rate, type Deps, type RatingRow, type Store } from "../lib/rate";
+import { PHOTO_MAX_BYTES, rate, shrinkPhoto, type Deps, type RatingRow, type Store } from "../lib/rate";
 
 async function photo(width = 800, height = 600, format: "jpeg" | "png" | "webp" = "jpeg"): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: { r: 120, g: 110, b: 100 } } })
@@ -163,5 +163,19 @@ describe("card", () => {
     const png = await makeCompositeCard(await photo(1000, 1000), { x: 0, y: 0.9, w: 1, h: 0.1 }, "diamond");
     const meta = await sharp(png).metadata();
     expect([meta.width, meta.height]).toEqual([CARD_SIZE, CARD_SIZE]);
+  });
+});
+
+describe("shrinkPhoto", () => {
+  it("brings a big noisy photo under 800 KB, upright and in proportion", async () => {
+    const noise = Buffer.alloc(3000 * 2000 * 3);
+    for (let i = 0; i < noise.length; i++) noise[i] = (i * 2654435761) >>> 24;
+    const big = await sharp(noise, { raw: { width: 3000, height: 2000, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+    expect(big.length).toBeGreaterThan(PHOTO_MAX_BYTES);
+    const small = await shrinkPhoto(big);
+    const meta = await sharp(small).metadata();
+    expect(small.length).toBeLessThanOrEqual(PHOTO_MAX_BYTES);
+    expect(meta.format).toBe("jpeg");
+    expect(Math.abs(meta.width! / meta.height! - 1.5)).toBeLessThan(0.02);
   });
 });

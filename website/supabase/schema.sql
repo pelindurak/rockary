@@ -55,6 +55,13 @@ alter table leaderboard_entries enable row level security;
 alter table rejections enable row level security;
 alter table rate_hits enable row level security;
 
+-- Newer Supabase projects do not grant new tables to service_role by default.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+
 -- Public bucket for card images.
 insert into storage.buckets (id, name, public)
 values ('cards', 'cards', true)

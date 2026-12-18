@@ -86,6 +86,10 @@ class RockaryTest(unittest.TestCase):
         self.assertEqual(self.say(photo=b"not an image"), rockary.BAD_IMAGE_TEXT)
         self.assertEqual(self.api.calls, [])
 
+    def test_photo_over_the_size_cap(self):
+        self.assertEqual(self.say(photo=JPEG + b"0" * rockary.MAX_IMAGE_BYTES), rockary.TOO_BIG_TEXT)
+        self.assertEqual(self.api.calls, [])
+
     def test_api_down(self):
         self.api.rate = ConnectionError()
         self.assertEqual(self.say(photo=JPEG), rockary.SERVER_TEXT)

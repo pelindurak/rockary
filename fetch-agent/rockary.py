@@ -18,7 +18,8 @@ import urllib.request
 STATE_TTL_SECONDS = 30 * 60
 RATE_LIMIT = 10
 RATE_WINDOW_SECONDS = 3600
-MAX_IMAGE_BYTES = 8 * 1024 * 1024
+# Vercel rejects request bodies over ~4.5 MB. Base64 adds a third, so 3.2 MB of photo is the cap.
+MAX_IMAGE_BYTES = 3200 * 1024
 IMAGE_DOWNLOAD_SECONDS = 5
 
 INTRO = (
@@ -29,7 +30,8 @@ INTRO = (
 TIMEOUT_TEXT = "Rockary: The rock judge took too long. Please send the photo again."
 CLAIM_TIMEOUT_TEXT = "Rockary: The rock judge took too long. Please try again."
 SERVER_TEXT = "Rockary: Something went wrong. Please try again."
-BAD_IMAGE_TEXT = "Rockary: Use a JPG, PNG or WebP photo under 8 MB."
+BAD_IMAGE_TEXT = "Rockary: Use a JPG, PNG or WebP photo."
+TOO_BIG_TEXT = "Rockary: That photo is too big. Send one under 3 MB."
 RATE_LIMIT_TEXT = "Rockary: Too many rocks for now. Try again later."
 SKIP_TEXT = "Rockary: OK, not added. Send another rock any time."
 NAME_TEXT = "Rockary: Use exactly 3 letters."
@@ -151,17 +153,21 @@ def allow_photo(storage, sender, now=None):
     return True
 
 
-async def _rate(storage, sender, fetch_image, api):
+async def _rate(storage, sender, fetch_image, api, log=print):
     try:
         image = await asyncio.to_thread(fetch_image)
         mime_type = sniff_mime(image)
-        if not mime_type or len(image) > MAX_IMAGE_BYTES:
+        if len(image) > MAX_IMAGE_BYTES:
+            return TOO_BIG_TEXT
+        if not mime_type:
             raise BadImage("unsupported image")
+    except BadImage as error:
+        return TOO_BIG_TEXT if "too large" in str(error) else BAD_IMAGE_TEXT
     except Exception:
         return BAD_IMAGE_TEXT
 
     # Photo size only (no content or sender), to check Vercel's ~4.5 MB request limit.
-    print(f"Rockary photo: {mime_type}, {len(image) // 1024} KB, {len(image) * 4 // 3 // 1024} KB as base64")
+    log(f"Rockary photo: {mime_type}, {len(image) // 1024} KB, {len(image) * 4 // 3 // 1024} KB as base64")
 
     reply = await asyncio.to_thread(
         api,
@@ -235,7 +241,7 @@ async def _converse(storage, sender, text, state, api):
     return f"Rockary: {reply['message']}"
 
 
-async def handle(storage, sender, text, fetch_image=None, api=post_api, sla_seconds=None):
+async def handle(storage, sender, text, fetch_image=None, api=post_api, sla_seconds=None, log=print):
     """
     Return the reply to one user turn. `fetch_image` is a blocking function that
     returns the photo's bytes, or None when the message has no photo.
@@ -247,7 +253,7 @@ async def handle(storage, sender, text, fetch_image=None, api=post_api, sla_seco
         storage.remove(f"state:{sender}")
         if not allow_photo(storage, sender):
             return RATE_LIMIT_TEXT
-        job = _rate(storage, sender, fetch_image, api)
+        job = _rate(storage, sender, fetch_image, api, log)
         timeout_text = TIMEOUT_TEXT
     else:
         job = _converse(storage, sender, clean_text(text), load_state(storage, sender), api)
@@ -257,5 +263,5 @@ async def handle(storage, sender, text, fetch_image=None, api=post_api, sla_seco
     except (asyncio.TimeoutError, TimeoutError):
         return timeout_text
     except Exception as error:
-        print(f"Rockary request failed: {type(error).__name__}")
+        log(f"Rockary request failed: {type(error).__name__}")
         return SERVER_TEXT
