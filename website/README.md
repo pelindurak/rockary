@@ -25,6 +25,8 @@ Keep every API key (`ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_SERVI
 
 ## Speed and cost
 
+- **Scoring rules.** The judge prompt is built from [`../ROCK-SCORING-RULES.md`](../ROCK-SCORING-RULES.md) (copied to `assets/` by `npm run copy-shared`, which runs before dev and build). Edit that file and deploy to change how rocks are judged. The AI returns color, shape, texture, pattern and a damage level; `lib/scoring.ts` applies the 30/25/25/20 weights and the damage cap. There is no size score. If the rules file is missing the judge throws instead of running without rules.
+- **One-time database change for texture.** Run [`supabase/migrate-texture.sql`](supabase/migrate-texture.sql) in the Supabase SQL editor before deploying the texture version (done 19 Dec). It adds `ratings.texture` and makes the old `size` column optional. `schema.sql` already has the new shape for a fresh database. Ratings made before the change have no texture score; the API shows their overall score in its place.
 - Every rating logs one line, `rate timing ms {...}`, with the time spent reading, limiting and shrinking, looking up repeats, asking the AI, making the card, and storing the card and saving the row (done together). Look there before guessing what is slow.
 - Repeat photos skip the AI, the costly step. The hash is of the shrunk photo, so a re-saved copy of a rated photo is a repeat too.
 - The AI sees a 1024 px copy and its reply is capped at 200 tokens. To try another size, set `AI_IMAGE_SIDE` (512 to 1600) in Vercel and compare the `ai` time and a few scores. The card is a JPEG. The rate-limit check runs while the photo shrinks.

@@ -88,7 +88,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - If `audio_url` is set, the medal jingle plays once when the result appears, if the browser allows it. A small sound button next to the score plays it again. Bad rocks have no jingle.
 - Overall score big: "8.7 / 10"
 - Medal name: "Gold medal" / "Silver medal" / "Bronze medal" / "Diamond medal"
-- The four scores as plain numbers in a row: Shape 9.1 · Color 8.0 · Size 10 · Pattern 7.6
+- The four scores as plain numbers in a row: Color 8.0 · Shape 9.1 · Texture 8.4 · Pattern 7.6
 - Button: "Download image". It downloads the card JPEG as `rockary-<score>.jpg`.
 - Button: "Rate another rock"
 - If `on_board` is true, show the entry panel (3.6) right below.
