@@ -54,6 +54,11 @@ export const supabaseStore: Store = {
     if (error) throw error;
   },
 
+  async deleteRating(id) {
+    const { error } = await db().from("ratings").delete().eq("id", id);
+    if (error) throw error;
+  },
+
   cardUrl(path) {
     return db().storage.from(CARDS_BUCKET).getPublicUrl(path).data.publicUrl;
   },

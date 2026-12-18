@@ -13,6 +13,11 @@ export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const PHOTO_LONGEST_SIDE = 1600;
 /** The AI sees a smaller copy: fewer image tokens means a faster, cheaper call, and 1024 px is plenty for a rock. */
 export const AI_LONGEST_SIDE = 1024;
+/** Default 1024. Set AI_IMAGE_SIDE (512 to 1600) in Vercel to try another size without a code change. */
+function aiSide(): number {
+  const n = Number(process.env.AI_IMAGE_SIDE);
+  return Number.isFinite(n) && n >= 512 && n <= PHOTO_LONGEST_SIDE ? Math.round(n) : AI_LONGEST_SIDE;
+}
 export const AI_JPEG_QUALITY = 80;
 /** Every photo is shrunk to about this size before anything else touches it. */
 export const PHOTO_MAX_BYTES = 800 * 1024;
@@ -47,7 +52,7 @@ export async function shrinkPhoto(original: Buffer, maxBytes = PHOTO_MAX_BYTES):
 /** The smaller copy the AI judges. Same aspect ratio, so the rock box (fractions) still fits. */
 export async function aiCopy(upright: Buffer): Promise<Buffer> {
   return sharp(upright)
-    .resize({ width: AI_LONGEST_SIDE, height: AI_LONGEST_SIDE, fit: "inside", withoutEnlargement: true })
+    .resize({ width: aiSide(), height: aiSide(), fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: AI_JPEG_QUALITY })
     .toBuffer();
 }
@@ -92,6 +97,8 @@ export interface Store {
   /** Inserts the row. If the hash already exists (a race), returns the existing row instead. */
   insertRating(row: RatingRow): Promise<RatingRow>;
   uploadCard(path: string, png: Buffer): Promise<void>;
+  /** Removes a rating that was saved but whose card could not be stored. */
+  deleteRating(id: string): Promise<void>;
   cardUrl(path: string): string;
   logRejection(code: RejectCode, source: Source): Promise<void>;
   /** Makes a one-time URL the agent can PUT a big photo to, for the private `uploads` bucket. */
@@ -286,11 +293,8 @@ async function rateTimed(
   const cardPath = `${id}.jpg`;
   const card = await makeCompositeCard(upright, verdict.rockBox, medal);
   t.mark("card");
-  await deps.store.uploadCard(cardPath, card);
-  t.mark("upload");
-
-  // 5-6. Save and reply.
-  const row = await deps.store.insertRating({
+  // 5-6. Store the card and save the row at the same time (two independent network calls), then reply.
+  const [stored, saved] = await Promise.allSettled([deps.store.uploadCard(cardPath, card), deps.store.insertRating({
     id,
     image_hash: imageHash,
     source: req.source,
@@ -302,7 +306,13 @@ async function rateTimed(
     comment_hint: verdict.commentHint,
     card_path: cardPath,
     card_kind: "composite",
-  });
-  t.mark("save");
-  return okReply(row, deps);
+  })]);
+  t.mark("upload+save");
+  if (stored.status === "rejected") {
+    // Never leave a rating that points at a missing card: a repeat of this photo would show it forever.
+    if (saved.status === "fulfilled") await deps.store.deleteRating(id).catch(() => undefined);
+    throw stored.reason;
+  }
+  if (saved.status === "rejected") throw saved.reason;
+  return okReply(saved.value, deps);
 }

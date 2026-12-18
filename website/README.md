@@ -14,8 +14,8 @@ Keep every API key (`ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_SERVI
 
 ## Speed and cost
 
-- Every rating logs one line, `rate timing ms {...}`, with the time spent reading, limiting and shrinking, looking up repeats, asking the AI, making the card, uploading it and saving. Look there before guessing what is slow.
+- Every rating logs one line, `rate timing ms {...}`, with the time spent reading, limiting and shrinking, looking up repeats, asking the AI, making the card, and storing the card and saving the row (done together). Look there before guessing what is slow.
 - Repeat photos skip the AI, the costly step. The hash is of the shrunk photo, so a re-saved copy of a rated photo is a repeat too.
-- The AI sees a 1024 px copy and its reply is capped at 250 tokens. The card is a JPEG. The rate-limit check runs while the photo shrinks.
+- The AI sees a 1024 px copy and its reply is capped at 250 tokens. To try another size, set `AI_IMAGE_SIDE` (512 to 1600) in Vercel and compare the `ai` time and a few scores. The card is a JPEG. The rate-limit check runs while the photo shrinks.
 - A first request after the site has been idle is slower, because the function has to start and load `sharp`.
 

@@ -38,8 +38,13 @@ class FakeStore implements Store {
     this.rows.set(row.image_hash, row);
     return row;
   }
+  failCardUpload = false;
   async uploadCard(path: string, png: Buffer) {
+    if (this.failCardUpload) throw new Error("storage down");
     this.cards.set(path, png);
+  }
+  async deleteRating(id: string) {
+    for (const [hash, row] of this.rows) if (row.id === id) this.rows.delete(hash);
   }
   cardUrl(path: string) {
     return `https://cdn.test/cards/${path}`;
@@ -136,6 +141,15 @@ describe("rate", () => {
     const second = await rate({ body: b, source: "asi1", clientKey: "ip" }, deps());
     expect(second).toEqual(first);
     expect(judgeCalls).toBe(1);
+  });
+
+  it("removes the saved rating when the card can't be stored, so a repeat is rated afresh", async () => {
+    store.failCardUpload = true;
+    const b = await body();
+    await expect(rate({ body: b, source: "web", clientKey: "ip" }, deps())).rejects.toThrow("storage down");
+    expect(store.rows.size).toBe(0);
+    store.failCardUpload = false;
+    expect((await rate({ body: b, source: "web", clientKey: "ip" }, deps())).status).toBe("ok");
   });
 
   it("matches the same photo even when its metadata differs", async () => {
