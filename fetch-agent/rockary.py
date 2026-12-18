@@ -321,7 +321,7 @@ def format_result(reply):
         rank = reply.get("rank")
         text += f"\n\nYour rock is #{rank} on the Rockary leaderboard!" if rank else "\n\nYour rock is on the Rockary leaderboard!"
         if asks_for_name(reply):
-            text += '\nAdd your name in the card below, or send 3 letters (like ROK), or "skip".'
+            text += '\nTo add your name, just send 3 letters (like ROK), or "skip". If a card opens, you can fill it in instead.'
     return text
 
 
