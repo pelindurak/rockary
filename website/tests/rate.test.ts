@@ -241,8 +241,8 @@ describe("card", () => {
   it("centres the square crop on the rock and meets the ribbon arms in the middle of it", () => {
     const { crop, vertex, medal } = placeMedal(1600, 1000, { x: 0.6, y: 0.2, w: 0.3, h: 0.5 });
     expect(crop).toEqual({ left: 600, top: 0, side: 1000 });
-    // Rock in card space: x 389..907 (w ~518), y 216..756. The medal is 0.4 of the rock's width.
-    expect(medal.width).toBe(Math.round(0.4 * 0.3 * 1600 * 1.08));
+    // Rock in card space: x 389..907 (w ~518), y 216..756. The medal is 0.32 of the rock's width.
+    expect(medal.width).toBe(Math.round(0.32 * 0.3 * 1600 * 1.08));
     expect(Math.abs(vertex.x - (0.75 * 1600 - 600) * 1.08)).toBeLessThan(2);
     expect(vertex.y).toBeGreaterThan(216);
     expect(vertex.y).toBeLessThan(756);
@@ -255,8 +255,8 @@ describe("card", () => {
       expect(medal.top).toBeGreaterThanOrEqual(0);
       expect(medal.left + medal.width).toBeLessThanOrEqual(CARD_SIZE);
       expect(medal.top + Math.round((medal.width * 490) / 468)).toBeLessThanOrEqual(CARD_SIZE);
-      expect(medal.width).toBeGreaterThanOrEqual(Math.round(0.16 * CARD_SIZE));
-      expect(medal.width).toBeLessThanOrEqual(Math.round(0.26 * CARD_SIZE));
+      expect(medal.width).toBeGreaterThanOrEqual(Math.round(0.13 * CARD_SIZE));
+      expect(medal.width).toBeLessThanOrEqual(Math.round(0.22 * CARD_SIZE));
     }
   });
 

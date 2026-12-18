@@ -68,10 +68,12 @@ async function scaledMedal(medal: Medal, width: number): Promise<Buffer> {
 }
 
 /** The ribbon arms leave the join at this angle above the horizontal, one to each side. */
-const ARM_ANGLE_DEG = 45;
+const ARM_ANGLE_DEG = 50;
 
 export interface Placement {
   crop: { left: number; top: number; side: number };
+  /** The rock on the card, in card pixels. The ribbon arms end at its edge, as if they went around the back. */
+  rock: { x: number; y: number; w: number; h: number };
   /** Where the two ribbon arms meet, in card pixels. */
   vertex: { x: number; y: number };
   /** The medal disc (uniformly scaled), top left corner and width, in card pixels. */
@@ -100,23 +102,24 @@ export function placeMedal(width: number, height: number, box: RockBox | null): 
   }
 
   // The medal keeps its shape; only its overall size follows the rock, within limits.
-  const mw = Math.round(Math.min(Math.max(0.4 * rock.w, 0.16 * CARD_SIZE), 0.26 * CARD_SIZE));
+  const mw = Math.round(Math.min(Math.max(0.32 * rock.w, 0.13 * CARD_SIZE), 0.22 * CARD_SIZE));
   const s = mw / DISC_W;
   const mh = Math.round(DISC_H * s);
   const mleft = Math.round(Math.min(Math.max(rock.x + rock.w / 2 - ANCHOR.x * s, 0), CARD_SIZE - mw));
   // The join sits a little above the rock's middle, so the medal hangs on the rock's front.
-  const wantedTop = rock.y + 0.3 * rock.h - ANCHOR.y * s;
+  const wantedTop = rock.y + 0.4 * rock.h - ANCHOR.y * s;
   const mtop = Math.round(Math.min(Math.max(wantedTop, 0), CARD_SIZE - mh));
 
   return {
     crop,
+    rock,
     vertex: { x: mleft + ANCHOR.x * s, y: mtop + ANCHOR.y * s },
     medal: { left: mleft, top: mtop, width: mw },
-    ribbonWidth: Math.round(0.4 * mw),
+    ribbonWidth: Math.round(0.34 * mw),
   };
 }
 
-/** The two ribbon arms, from the join out past the edges of the card. Clipped by the card. */
+/** The two ribbon arms, from the join up and out. Clipped to the rock, so they end at its edge. */
 function ribbonSvg(medal: Medal, p: Placement): Buffer {
   const c = RIBBON_COLORS[medal];
   const { x, y } = p.vertex;
@@ -133,12 +136,15 @@ function ribbonSvg(medal: Medal, p: Placement): Buffer {
   const stripe = Math.round(w * 0.3);
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_SIZE}" height="${CARD_SIZE}">
   <defs><filter id="sh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity="0.35"/></filter></defs>
+  <clipPath id="rock"><ellipse cx="${f(p.rock.x + p.rock.w / 2)}" cy="${f(p.rock.y + p.rock.h / 2)}" rx="${f(p.rock.w / 2)}" ry="${f(p.rock.h / 2)}"/></clipPath>
+  <g clip-path="url(#rock)">
   <g filter="url(#sh)" fill="none" stroke-linejoin="miter" stroke-miterlimit="10">
     <polyline points="${both}" stroke="${c.ribbon}" stroke-width="${w}"/>
     <polyline points="${right}" stroke="${shade}" stroke-width="${w}"/>
   </g>
   <g fill="none" stroke-linejoin="miter" stroke-miterlimit="10">
     <polyline points="${both}" stroke="${c.stripe}" stroke-width="${stripe}"/>
+  </g>
   </g>
 </svg>`);
 }
