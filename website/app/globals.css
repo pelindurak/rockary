@@ -51,6 +51,8 @@ body {
   padding: max(16px, env(safe-area-inset-top)) 16px max(48px, env(safe-area-inset-bottom));
 }
 h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.1; margin: 0 0 8px; }
+h1.logo { margin: 0 auto 4px; max-width: 360px; }
+h1.logo img { display: block; width: 100%; height: auto; }
 h2 { font-size: 22px; margin: 0 0 10px; }
 p { margin: 0 0 12px; max-width: 60ch; }
 .center { text-align: center; }
@@ -95,25 +97,22 @@ p { margin: 0 0 12px; max-width: 60ch; }
   color: inherit;
   font: inherit;
 }
-.hand svg {
+.hand img {
   width: 100%;
   height: auto;
   display: block;
-  filter: drop-shadow(0 0 12px rgba(255, 150, 60, 0.7));
   transition: transform 0.15s;
 }
 .hand span {
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 52%;
+  display: block;
+  margin-top: -6px;
   font-weight: 700;
   font-size: 17px;
   line-height: 1.15;
   color: var(--bone);
   text-shadow: 0 2px 4px #000;
 }
-.hand:hover:not(:disabled) svg { transform: scale(1.03); }
+.hand:hover:not(:disabled) img { transform: scale(1.03); }
 .hand:disabled { cursor: progress; opacity: 0.6; }
 
 /* Result */

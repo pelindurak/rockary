@@ -62,7 +62,9 @@ export default function Home() {
   return (
     <main className="app">
       <section className="slab center">
-        <h1>Rockary</h1>
+        <h1 className="logo">
+          <img src="/images/logo.png" alt="Rockary" width={1600} height={420} />
+        </h1>
         <p>Rate your rock. Earn a medal. Make the top 100.</p>
         <input
           ref={fileInput}
@@ -79,18 +81,7 @@ export default function Home() {
           onClick={() => fileInput.current?.click()}
           aria-label="Upload a rock photo"
         >
-          <svg viewBox="0 0 200 220" aria-hidden="true">
-            <g filter="url(#spray)" stroke="#a8321f" fill="#a8321f" strokeLinecap="round">
-              <ellipse cx="100" cy="150" rx="48" ry="52" stroke="none" />
-              <g strokeWidth="17" fill="none">
-                <path d="M64 125L44 70" />
-                <path d="M82 108L74 42" />
-                <path d="M102 102L102 30" />
-                <path d="M122 108L132 46" />
-                <path d="M142 150L184 116" />
-              </g>
-            </g>
-          </svg>
+          <img src="/images/hand.png" alt="" width={1280} height={1280} />
           <span>Upload a rock photo</span>
         </button>
         {busy && <p role="status">Judging your rock...</p>}
