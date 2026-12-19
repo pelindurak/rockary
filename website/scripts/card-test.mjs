@@ -1,6 +1,6 @@
 // Draws the rock card from your own photo, with no API keys. For checking medal placement.
 //
-//   node --experimental-strip-types scripts/card-test.mjs <photo> <medal> [x,y,w,h] [out.jpg]
+//   npm run card-test -- <photo> <medal> [x,y,w,h] [out.jpg]
 //
 // medal: diamond | gold | silver | bronze | bad_rock
 // x,y,w,h: the rock's box as fractions of the photo (0 to 1), top left corner and size, like the AI
@@ -16,7 +16,7 @@ const MEDALS = ["diamond", "gold", "silver", "bronze", "bad_rock"];
 const [photoPath, medal, boxArg, outArg] = process.argv.slice(2);
 
 if (!photoPath || !MEDALS.includes(medal)) {
-  console.error("Usage: node --experimental-strip-types scripts/card-test.mjs <photo> <medal> [x,y,w,h] [out.jpg]");
+  console.error("Usage: npm run card-test -- <photo> <medal> [x,y,w,h] [out.jpg]");
   console.error(`medal is one of: ${MEDALS.join(", ")}`);
   process.exit(1);
 }

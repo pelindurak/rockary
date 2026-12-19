@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CARD_SIZE, makeCompositeCard, placeMedal } from "../lib/card";
+import { CARD_SIZE, makeCompositeCard, maskLooksRight, placeMedal } from "../lib/card";
+import type { RockMask } from "../lib/segment";
 import { JudgeTimeout, type Verdict } from "../lib/judge";
 import { AI_LONGEST_SIDE, PHOTO_MAX_BYTES, rate, requestUpload, shrinkPhoto, type BoardResult, type Deps, type RatingRow, type Store } from "../lib/rate";
 
@@ -265,6 +266,35 @@ describe("card", () => {
     const tiny = placeMedal(800, 800, { x: 0.5, y: 0.5, w: 0.04, h: 0.04 });
     expect(tiny.vertex).toEqual(missing.vertex);
     expect(Math.abs(missing.vertex.x - CARD_SIZE / 2)).toBeLessThan(2);
+  });
+
+  it("cuts the ribbon at the rock's outline when the model finds one, and ignores a mask that misses the join", async () => {
+    const box = { x: 0.2, y: 0.2, w: 0.6, h: 0.6 };
+    const placement = placeMedal(1000, 1000, box);
+    const maskOf = (x0: number, x1: number): RockMask => {
+      const data = new Uint8Array(CARD_SIZE * CARD_SIZE);
+      for (let y = Math.round(placement.rock.y); y < placement.rock.y + placement.rock.h; y++) for (let x = x0; x < x1; x++) data[y * CARD_SIZE + x] = 255;
+      return { width: CARD_SIZE, height: CARD_SIZE, data };
+    };
+    const rockLeft = Math.round(placement.rock.x);
+    const rockRight = Math.round(placement.rock.x + placement.rock.w);
+    const whole = maskOf(rockLeft, rockRight); // covers the join
+    const side = maskOf(rockRight - 40, rockRight); // a sliver at the edge: misses the join
+    expect(maskLooksRight(whole, placement)).toBe(true);
+    expect(maskLooksRight(side, placement)).toBe(false);
+
+    const flat = await photo(1000, 1000);
+    const plain = await makeCompositeCard(flat, box, "gold", () => Promise.resolve(null));
+    const withMask = await makeCompositeCard(flat, box, "gold", () => Promise.resolve(whole));
+    const withBadMask = await makeCompositeCard(flat, box, "gold", () => Promise.resolve(side));
+    expect(withMask.equals(plain)).toBe(false);
+    expect(withBadMask.equals(plain)).toBe(true);
+  });
+
+  it("keeps the card when the model returns nothing or throws away its mask", async () => {
+    const png = await makeCompositeCard(await photo(800, 600), { x: 0.3, y: 0.3, w: 0.4, h: 0.4 }, "silver", () => Promise.resolve(null));
+    const meta = await sharp(png).metadata();
+    expect([meta.width, meta.height]).toEqual([CARD_SIZE, CARD_SIZE]);
   });
 
   it("makes a card of the right size, also for a rock at the edge", async () => {

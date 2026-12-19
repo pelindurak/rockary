@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
 import type { RockBox } from "./judge";
+import { segmentRock, type RockMask, type Segmenter } from "./segment";
 import type { Medal } from "./scoring";
 
 export const CARD_SIZE = 1080;
@@ -123,7 +124,7 @@ export function placeMedal(width: number, height: number, box: RockBox | null): 
 }
 
 /** The two ribbon arms, from the join up and out. Clipped to the rock, so they end at its edge. */
-function ribbonSvg(medal: Medal, p: Placement): Buffer {
+function ribbonSvg(medal: Medal, p: Placement, clipToEllipse: boolean): Buffer {
   const c = RIBBON_COLORS[medal];
   const { x, y } = p.vertex;
   const a = (ARM_ANGLE_DEG * Math.PI) / 180;
@@ -140,7 +141,7 @@ function ribbonSvg(medal: Medal, p: Placement): Buffer {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_SIZE}" height="${CARD_SIZE}">
   <defs><filter id="sh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity="0.35"/></filter></defs>
   <clipPath id="rock"><ellipse cx="${f(p.rock.x + p.rock.w / 2)}" cy="${f(p.rock.y + p.rock.h / 2)}" rx="${f((p.rock.w / 2) * ROCK_CLIP)}" ry="${f((p.rock.h / 2) * ROCK_CLIP)}"/></clipPath>
-  <g clip-path="url(#rock)">
+  <g${clipToEllipse ? ' clip-path="url(#rock)"' : ""}>
   <g filter="url(#sh)" fill="none" stroke-linejoin="miter" stroke-miterlimit="10">
     <polyline points="${both}" stroke="${c.ribbon}" stroke-width="${w}"/>
     <polyline points="${right}" stroke="${shade}" stroke-width="${w}"/>
@@ -157,21 +158,59 @@ function darken(hex: string, k: number): string {
   return `rgb(${n(1)},${n(3)},${n(5)})`;
 }
 
+/** True if the mask looks like the rock: it covers the join and a sensible part of the box. Otherwise it is ignored. */
+export function maskLooksRight(mask: RockMask, p: Placement): boolean {
+  const vx = Math.round(p.vertex.x);
+  const vy = Math.round(p.vertex.y);
+  if (vx < 0 || vy < 0 || vx >= mask.width || vy >= mask.height || !mask.data[vy * mask.width + vx]) return false;
+  let on = 0;
+  for (let i = 0; i < mask.data.length; i++) if (mask.data[i]) on++;
+  const share = on / Math.max(1, p.rock.w * p.rock.h);
+  return share > 0.2 && share < 1.3;
+}
+
+/** The ribbon with everything outside the rock's outline removed, so it ends at the rock's edge. */
+async function ribbonCutAtMask(medal: Medal, p: Placement, mask: RockMask): Promise<Buffer> {
+  const rgba = Buffer.alloc(mask.width * mask.height * 4);
+  for (let i = 0; i < mask.data.length; i++) rgba[i * 4 + 3] = mask.data[i];
+  // A little blur so the cut edge is not jagged.
+  const soft = await sharp(rgba, { raw: { width: mask.width, height: mask.height, channels: 4 } }).blur(1.2).png().toBuffer();
+  const ribbon = await sharp(ribbonSvg(medal, p, false)).png().toBuffer();
+  return sharp(ribbon).composite([{ input: soft, blend: "dest-in" }]).png().toBuffer();
+}
+
 /**
  * Make the 1080x1080 JPEG card. `photo` must already be upright (EXIF rotation applied),
  * because the rock box was measured on the upright image.
+ * The ribbon is cut at the rock's real outline when `segment` finds it, and at an ellipse around the box otherwise.
  */
-export async function makeCompositeCard(photo: Buffer, box: RockBox | null, medal: Medal): Promise<Buffer> {
+export async function makeCompositeCard(photo: Buffer, box: RockBox | null, medal: Medal, segment: Segmenter = segmentRock): Promise<Buffer> {
   const meta = await sharp(photo).metadata();
   const p = placeMedal(meta.width!, meta.height!, box);
 
-  const base = sharp(photo)
+  const square = await sharp(photo)
     .extract({ left: p.crop.left, top: p.crop.top, width: p.crop.side, height: p.crop.side })
-    .resize(CARD_SIZE, CARD_SIZE);
+    .resize(CARD_SIZE, CARD_SIZE)
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+
+  // Only a real box from the AI is worth segmenting; an assumed rock in the middle is not.
+  let ribbon: Buffer | null = null;
+  if (box && box.w >= 0.05) {
+    const x = Math.max(0, Math.floor(p.rock.x));
+    const y = Math.max(0, Math.floor(p.rock.y));
+    const rect = { x, y, w: Math.min(CARD_SIZE, Math.ceil(p.rock.x + p.rock.w)) - x, h: Math.min(CARD_SIZE, Math.ceil(p.rock.y + p.rock.h)) - y };
+    const mask = await segment({ data: square, width: CARD_SIZE, height: CARD_SIZE }, rect);
+    if (mask && maskLooksRight(mask, p)) ribbon = await ribbonCutAtMask(medal, p, mask);
+  }
 
   const layers: OverlayOptions[] = [
-    { input: ribbonSvg(medal, p), left: 0, top: 0 },
+    { input: ribbon ?? ribbonSvg(medal, p, true), left: 0, top: 0 },
     { input: await scaledMedal(medal, p.medal.width), left: p.medal.left, top: p.medal.top },
   ];
-  return base.composite(layers).jpeg({ quality: CARD_JPEG_QUALITY }).toBuffer();
+  return sharp(square, { raw: { width: CARD_SIZE, height: CARD_SIZE, channels: 3 } })
+    .composite(layers)
+    .jpeg({ quality: CARD_JPEG_QUALITY })
+    .toBuffer();
 }

@@ -262,7 +262,9 @@ Setting `CARD_MODE`: `ai` (default) or `composite`.
 1. Crop the photo to a square centered on the center of `rock_box`. If the rock is bigger than the square, use the largest square that fits. If `rock_box` is null, crop around the image center.
 2. Convert `rock_box` into the cropped image's coordinates.
 3. Pick the medal for the medal value (section 9). The ribbon is drawn by the server, not taken from the PNG.
-4. Draw two ribbon arms that meet at a point 40% of the way down the rock and run up and out at 50° (from the horizontal). Cut them at the rock's edge (an ellipse fitted to `rock_box` and shrunk to 72%, so ribbon ends never stick out past a rounded rock), so they look like they go around the back of the rock. The ribbon never reaches the edges of the card.
+4. Draw two ribbon arms that meet at a point 40% of the way down the rock and run up and out at 50° (from the horizontal). Cut them at the rock's edge, so they look like they go around the back of the rock. The ribbon never reaches the edges of the card.
+   - **Rock outline:** run MobileSAM (a small segmentation model, `shared/models/*.onnx`, run on the server with ONNX Runtime) on the card photo, with `rock_box` as the prompt. The ribbon is cut at the outline it returns. Use the outline only if it covers the join point and is 20% to 130% of the box's area, and only if the model finishes within 4 seconds (`SEGMENT_TIMEOUT_MS`).
+   - **Fallback:** if the model files are missing, it fails, is too slow, or its outline looks wrong, cut at an ellipse fitted to `rock_box` and shrunk to 72%.
 5. Hang the medal (the disc PNG, section 9) from the point where the arms meet. Scale it evenly, never stretched: its width is 0.32 × the rock's width, but at least 13% and at most 22% of the card. Keep it fully on the card.
 6. Fallback: if `rock_box` is null or smaller than 5% of the image width, use a rock box in the middle of the image (45% of the card wide).
 7. Store it at a public URL. The same image is used by the website and the agent.
