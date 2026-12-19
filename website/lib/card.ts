@@ -71,7 +71,7 @@ async function scaledMedal(medal: Medal, width: number): Promise<Buffer> {
 const ARM_ANGLE_DEG = 50;
 
 /** The ribbon is cut at this fraction of the rock's box ellipse. Under 1, so a rounded or irregular rock never has ribbon ends sticking out past its edge. */
-const ROCK_CLIP = 0.88;
+const ROCK_CLIP = 0.72;
 
 export interface Placement {
   crop: { left: number; top: number; side: number };
