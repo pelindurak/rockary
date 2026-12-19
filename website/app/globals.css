@@ -245,3 +245,25 @@ html.painted .thumb { filter: url(#edge); }
 a.btn { display: inline-block; text-decoration: none; }
 .after-rows { max-width: none; }
 .btn.wide { display: block; box-sizing: border-box; width: 100%; max-width: 100%; margin: 0 auto; text-align: center; font-size: 19px; padding: 14px 16px; }
+
+/* Demo page */
+.demo-tabs { margin: 8px 0 4px; }
+.demo-steps { list-style: none; margin: 14px auto 0; padding: 0; max-width: 420px; text-align: left; }
+.demo-steps li { padding: 4px 0 4px 26px; position: relative; opacity: 0.5; }
+.demo-steps li::before { content: "\25CB"; position: absolute; left: 4px; }
+.demo-steps li.is-now { opacity: 1; font-weight: 700; }
+.demo-steps li.is-now::before { content: "\25B6"; }
+.demo-steps li.is-done { opacity: 0.85; }
+.demo-steps li.is-done::before { content: "\2713"; color: #e0a63a; }
+.demo-picture { position: relative; width: 100%; max-width: 420px; margin: 0 auto 12px; border: 3px solid var(--bone); border-radius: 6px 14px 5px 12px; overflow: hidden; }
+.demo-picture svg { display: block; width: 100%; height: auto; }
+.demo-medal { position: absolute; right: 6px; bottom: 6px; width: 34%; height: auto; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6)); }
+.demo-field { min-height: 2.6em; }
+.name-input.demo-field { width: 8ch; }
+.demo-chat { display: flex; flex-direction: column; gap: 12px; }
+.bubble { max-width: 88%; padding: 12px 14px; border-radius: 12px 5px 14px 6px; background: rgba(239, 227, 200, 0.1); border: 2px solid rgba(239, 227, 200, 0.25); }
+.bubble.me { align-self: flex-end; background: rgba(168, 50, 31, 0.35); }
+.bubble.bot { align-self: flex-start; }
+.bubble p { margin-bottom: 8px; }
+.demo-link { color: #e0a63a; text-decoration: underline; }
+.demo-pressed { filter: brightness(1.3); }
