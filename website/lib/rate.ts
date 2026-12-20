@@ -7,6 +7,7 @@ import { fetchPhoto } from "./fetch-photo";
 import { JudgeTimeout, type RockBox, type Verdict } from "./judge";
 import { ERROR_MESSAGES, REJECT_MESSAGES, type ErrorCode, type RejectCode } from "./messages";
 import { score, type Medal, type Scores } from "./scoring";
+import { prepareSegmenter, type Segmenter } from "./segment";
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 /** The card, the duplicate check and the stored copy use this size. */
@@ -341,8 +342,11 @@ async function rateTimed(
 
   // 2. Ask the AI, with the smaller copy.
   let verdict: Verdict;
+  let cut: Segmenter;
   try {
     const forAi = await aiCopy(upright);
+    // Cutting out the rock starts now, while the AI is looking: its slow half needs only the photo.
+    cut = prepareSegmenter(upright);
     verdict = await deps.judge(forAi, JUDGE_TIMEOUT_MS);
   } catch (error) {
     if (error instanceof JudgeTimeout) return errorReply("timeout");
@@ -360,7 +364,7 @@ async function rateTimed(
   // 4. Make and store the card.
   const id = randomUUID();
   const cardPath = `${id}.jpg`;
-  const card = await makeCompositeCard(upright, verdict.rockBox, medal);
+  const card = await makeCompositeCard(upright, verdict.rockBox, medal, cut);
   t.mark("card");
   // 5-6. Store the card and save the row at the same time (two independent network calls), then reply.
   const candidate: RatingRow = {

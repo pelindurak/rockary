@@ -27,7 +27,15 @@ export interface RawImage {
   height: number;
 }
 
-export type Segmenter = (image: RawImage, box: Rect) => Promise<RockMask | null>;
+/** The square part of the photo that is on the card, in photo pixels. */
+export interface Crop {
+  left: number;
+  top: number;
+  side: number;
+}
+
+/** Finds the rock's outline on the card. `image` is the card picture, `box` the rock on it, `crop` where it came from. */
+export type Segmenter = (image: RawImage, box: Rect, crop: Crop) => Promise<RockMask | null>;
 
 /** The model sees the picture with its longest side at this size. */
 const MODEL_SIDE = 1024;
@@ -71,54 +79,86 @@ function loadSessions(): Promise<Sessions> {
   return sessions;
 }
 
-async function run(image: RawImage, box: Rect): Promise<RockMask> {
+/**
+ * The slow half of the model: it reads the whole photo and needs no box, so it can run while the AI judges.
+ */
+async function encode(photo: Buffer) {
   const { ort, encoder, decoder } = await loadSessions();
-  const { width: W, height: H } = image;
+  const meta = await sharp(photo).metadata();
+  const W = meta.width!;
+  const H = meta.height!;
   const scale = MODEL_SIDE / Math.max(W, H);
   const nw = Math.round(W * scale);
   const nh = Math.round(H * scale);
 
   // The encoder takes the picture resized to 1024 on its longest side, as 0-255 floats, height x width x 3.
-  const small = await sharp(image.data, { raw: { width: W, height: H, channels: 3 } })
-    .resize(nw, nh, { fit: "fill" })
-    .raw()
-    .toBuffer();
+  const small = await sharp(photo).removeAlpha().toColourspace("srgb").resize(nw, nh, { fit: "fill" }).raw().toBuffer();
   const pixels = new Float32Array(small.length);
   for (let i = 0; i < small.length; i++) pixels[i] = small[i];
   const embeddings = (await encoder.run({ input_image: new ort.Tensor("float32", pixels, [nh, nw, 3]) })).image_embeddings;
+  return { ort, decoder, embeddings, W, H, scale };
+}
+
+/** The quick half: the rock's outline for one box, as a mask the size of the card picture. */
+async function decode(encoded: Awaited<ReturnType<typeof encode>>, card: RawImage, box: Rect, crop: Crop): Promise<RockMask> {
+  const { ort, decoder, embeddings, W, H, scale } = encoded;
+  /** Photo pixels to card pixels. */
+  const zoom = card.width / crop.side;
 
   // The box is the prompt: its top left corner (label 2) and bottom right corner (label 3), in resized pixels.
-  const coords = new Float32Array([box.x * scale, box.y * scale, (box.x + box.w) * scale, (box.y + box.h) * scale]);
+  const x = crop.left + box.x / zoom;
+  const y = crop.top + box.y / zoom;
+  const coords = new Float32Array([x * scale, y * scale, (x + box.w / zoom) * scale, (y + box.h / zoom) * scale]);
+  // Ask for the mask of the whole photo at the card's scale, then cut the card's square out of it.
+  const size = [Math.max(card.height, Math.round(H * zoom)), Math.max(card.width, Math.round(W * zoom))];
   const out = await decoder.run({
     image_embeddings: embeddings,
     point_coords: new ort.Tensor("float32", coords, [1, 2, 2]),
     point_labels: new ort.Tensor("float32", new Float32Array([2, 3]), [1, 2]),
     mask_input: new ort.Tensor("float32", new Float32Array(256 * 256), [1, 1, 256, 256]),
     has_mask_input: new ort.Tensor("float32", new Float32Array([0]), [1]),
-    orig_im_size: new ort.Tensor("float32", new Float32Array([H, W]), [2]),
+    orig_im_size: new ort.Tensor("float32", new Float32Array(size), [2]),
   });
   const logits = out.masks.data as Float32Array;
-  const data = new Uint8Array(W * H);
-  for (let i = 0; i < data.length; i++) data[i] = logits[i] > 0 ? 255 : 0;
-  return { width: W, height: H, data };
+  const [maskH, maskW] = out.masks.dims.slice(-2);
+  const left = Math.max(0, Math.min(Math.round(crop.left * zoom), maskW - card.width));
+  const top = Math.max(0, Math.min(Math.round(crop.top * zoom), maskH - card.height));
+  const data = new Uint8Array(card.width * card.height);
+  for (let row = 0; row < card.height; row++) {
+    for (let col = 0; col < card.width; col++) {
+      data[row * card.width + col] = logits[(top + row) * maskW + left + col] > 0 ? 255 : 0;
+    }
+  }
+  return { width: card.width, height: card.height, data };
 }
 
-/** The rock's outline, or null if the model is missing, fails or takes too long. */
-export const segmentRock: Segmenter = async (image, box) => {
-  if (!segmentationAvailable()) return null;
-  const limit = Number(process.env.SEGMENT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      run(image, box),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), limit);
-      }),
-    ]);
-  } catch (err) {
+/**
+ * Starts reading the photo right away and returns the function that finds the outline once the box is known.
+ * That function returns null if the model is missing, fails or keeps the card waiting too long.
+ */
+export function prepareSegmenter(photo: Buffer): Segmenter {
+  if (!segmentationAvailable()) return () => Promise.resolve(null);
+  const failed = (err: unknown): null => {
     console.log("segment failed:", err instanceof Error ? err.message : err);
     return null;
-  } finally {
-    clearTimeout(timer);
-  }
-};
+  };
+  // Caught here, because nobody asks for the outline of a photo the AI rejects.
+  const encoded = encode(photo).catch(failed);
+
+  return async (card, box, crop) => {
+    const limit = Number(process.env.SEGMENT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        encoded.then((e) => (e ? decode(e, card, box, crop) : null)),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), limit);
+        }),
+      ]);
+    } catch (err) {
+      return failed(err);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}

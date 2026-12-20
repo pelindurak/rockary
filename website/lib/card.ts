@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
 import type { RockBox } from "./judge";
-import { segmentRock, type RockMask, type Segmenter } from "./segment";
+import { prepareSegmenter, type RockMask, type Segmenter } from "./segment";
 import type { Medal } from "./scoring";
 
 export const CARD_SIZE = 1080;
@@ -184,7 +184,7 @@ async function ribbonCutAtMask(medal: Medal, p: Placement, mask: RockMask): Prom
  * because the rock box was measured on the upright image.
  * The ribbon is cut at the rock's real outline when `segment` finds it, and at an ellipse around the box otherwise.
  */
-export async function makeCompositeCard(photo: Buffer, box: RockBox | null, medal: Medal, segment: Segmenter = segmentRock): Promise<Buffer> {
+export async function makeCompositeCard(photo: Buffer, box: RockBox | null, medal: Medal, segment?: Segmenter): Promise<Buffer> {
   const meta = await sharp(photo).metadata();
   const p = placeMedal(meta.width!, meta.height!, box);
 
@@ -201,7 +201,8 @@ export async function makeCompositeCard(photo: Buffer, box: RockBox | null, meda
     const x = Math.max(0, Math.floor(p.rock.x));
     const y = Math.max(0, Math.floor(p.rock.y));
     const rect = { x, y, w: Math.min(CARD_SIZE, Math.ceil(p.rock.x + p.rock.w)) - x, h: Math.min(CARD_SIZE, Math.ceil(p.rock.y + p.rock.h)) - y };
-    const mask = await segment({ data: square, width: CARD_SIZE, height: CARD_SIZE }, rect);
+    const cut = segment ?? prepareSegmenter(photo);
+    const mask = await cut({ data: square, width: CARD_SIZE, height: CARD_SIZE }, rect, p.crop);
     if (mask && maskLooksRight(mask, p)) ribbon = await ribbonCutAtMask(medal, p, mask);
   }
 

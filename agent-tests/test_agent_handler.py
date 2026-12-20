@@ -109,7 +109,10 @@ class HandlerTest(unittest.TestCase):
 
     def test_ack_is_sent_before_the_photo_is_rated_and_the_reply_goes_last(self):
         events, _ = self.run_handler(message(photo()))
-        self.assertEqual(events, ["ack start", "ack done", "rating start", "send reply: Rockary: reply"])
+        self.assertEqual(
+            events,
+            ["ack start", "ack done", "rating start", f"send reply: {agent.LOOKING_TEXT}", "send reply: Rockary: reply"],
+        )
 
     def test_photo_link_is_passed_to_the_rating(self):
         _, seen = self.run_handler(message(photo()))
