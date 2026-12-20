@@ -12,8 +12,7 @@ Keep this file short and current. Your coding agent reads it before every change
   - **@adam-2:** website design elements and styles, which @pelin builds into the pages
   - **Hosting:** website and Rating API on Vercel; database and card storage on Supabase
 - **Main Challenge:** Get your agent hired (`fetch-hired`)
-- **Optional Power-Up (0 to 2, 1 recommended):** Build with Shelled (`shelled-sweat`), using an MCP from Shelled's Merry Shipmas list. The website and API code are written with Claude Code.
-  - **Eye.Art** (image generation, `https://eye.art/api/eye-mcp`): the card image, where the rock wears its medal, and the five medal PNGs. The medal PNG overlay is the fallback when generation is too slow or fails.
+- **Optional Power-Up (0 to 2, 1 recommended):** none. Shelled (`shelled-sweat`) was planned, but no Shelled MCP is used: cards are composited with `sharp` and the medal PNGs are drawn by `shared/medals/make_medals.py`. The website and API code are written with Claude Code.
 
 ## 30-Second First-Time Test
 

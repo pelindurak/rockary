@@ -1,4 +1,4 @@
-// The composite card: shared spec section 8b. The rock "wears" a medal PNG.
+// The composite card: shared spec section 8. The rock "wears" a medal PNG.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp, { type OverlayOptions } from "sharp";

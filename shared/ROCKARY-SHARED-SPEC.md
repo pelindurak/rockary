@@ -245,19 +245,7 @@ Returns visible entries only, best first:
 
 Output: JPEG (quality 88), 1080 × 1080. A photo card is about a tenth the size of a PNG, so it encodes, uploads and loads faster, and storage and bandwidth cost less. **No text on the image.**
 
-Setting `CARD_MODE`: `ai` (default) or `composite`.
-
-### 8a. AI card (`CARD_MODE=ai`)
-
-1. Crop the photo to a 1080 × 1080 square around the rock (step 1 of 8b).
-2. Send it to Eye.Art's image generation MCP (`https://eye.art/api/eye-mcp`), called from the server, with this prompt, filling in the medal:
-   > Edit this photo so the rock is wearing a [GOLD] award medal on a V-shaped ribbon, like a medal worn around the neck. The ribbon drapes over the top of the rock and the medal hangs on its front. Keep the rock, its colors, its markings and the background exactly as they are. No text, no numbers, no faces, no people.
-   - Medal words: diamond = "pale blue, sparkly crystal", gold, silver, bronze = classic metal, bad rock = "dull grey, slightly cracked stone medal on a faded ribbon".
-3. Eye.Art's credentials (`IMAGE_GEN_API_KEY`) are a server secret. If Eye.Art offers more than one model or quality level, pick one that usually finishes in under 6 seconds.
-4. Time limit: whatever is left of the 12-second budget, minus 1 second. If it times out, errors, or returns nothing, make the composite card (8b) instead. The user always gets a card.
-5. Use the same photo hash as section 6: a repeat photo reuses its stored card and never calls the model again.
-
-### 8b. Composite card (`CARD_MODE=composite`, and the fallback for 8a)
+The card is a composite: the server places the medal PNG (section 9) on the rock photo with `sharp`. A repeat photo (same hash, section 6) reuses its stored card.
 
 1. Crop the photo to a square centered on the center of `rock_box`. If the rock is bigger than the square, use the largest square that fits. If `rock_box` is null, crop around the image center.
 2. Convert `rock_box` into the cropped image's coordinates.
@@ -278,8 +266,7 @@ Five transparent PNGs, 1024 × 1024, same style:
 
 Layout rule for all five: a ribbon forms a V shape. Its two ends touch the top-left and top-right corners of the image, and it meets at the bottom center, where a round medal hangs. No text or numbers on the medal. Transparent background.
 
-Prompt to start from:
-> A front-view award medal hanging from a ribbon shaped like a V, like a medal worn around the neck. The two ribbon ends reach the top-left and top-right corners of the image. The ribbon meets at the bottom center, where a round [GOLD] medal hangs. Clean, simple, flat-shaded style. No text, no numbers. Transparent background. 1024×1024.
+They are drawn by `shared/medals/make_medals.py`.
 
 The composite card uses a second set, `disc-<name>.png` (the medal and its hanger loop only, no ribbon, cropped tight). `shared/medals/make_medals.py` draws both sets; run it with `python shared/medals/make_medals.py`.
 
@@ -292,7 +279,7 @@ Variants:
 
 ## 10. Data
 
-**ratings**: id, image_hash (unique), source (web/asi1), color, shape, texture, pattern, overall, medal, rock_box (json), comment_hint, card_path, card_kind (ai/composite), claim_token_hash and claim_expires_at (the edit token hash and its expiry), claimed (bool, true once the rating has an entry), created_at
+**ratings**: id, image_hash (unique), source (web/asi1), color, shape, texture, pattern, overall, medal, rock_box (json), comment_hint, card_path, card_kind (always composite), claim_token_hash and claim_expires_at (the edit token hash and its expiry), claimed (bool, true once the rating has an entry), created_at
 
 **leaderboard_entries**: id, rating_id (unique), initials (3 letters A–Z, or `???` until the owner sets a name), comment, overall, medal, hidden (bool, default false), created_at
 

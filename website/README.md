@@ -1,6 +1,6 @@
 # Rockary website
 
-The website and the Rating API, built with Claude Code and hosted on Vercel. The database and card storage are on Supabase. Card images use Eye.Art, an MCP from Shelled's Merry Shipmas list.
+The website and the Rating API, built with Claude Code and hosted on Vercel. The database and card storage are on Supabase. Card images are composited on the server with `sharp`: the medal PNG is placed on the rock photo.
 
 Read [ROCKARY-WEBSITE-SPEC.md](ROCKARY-WEBSITE-SPEC.md) together with [`../shared/ROCKARY-SHARED-SPEC.md`](../shared/ROCKARY-SHARED-SPEC.md).
 
@@ -15,7 +15,7 @@ Read [ROCKARY-WEBSITE-SPEC.md](ROCKARY-WEBSITE-SPEC.md) together with [`../share
 
 The cave-wall styling lives in `app/globals.css` and `app/CaveBackdrop.tsx` (look only, no copy or behavior). Remove the `painted` class on `<html>` in `app/layout.tsx` for the plain look.
 
-Keep every API key (`ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `IMAGE_GEN_API_KEY`) in Vercel's environment variables, never in this repo.
+Keep every API key (`ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) in Vercel's environment variables, never in this repo.
 
 ## Before deploying a change
 

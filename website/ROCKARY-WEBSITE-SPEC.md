@@ -18,8 +18,7 @@ Stack:
 - One Vercel project in this folder: a TypeScript + React front end, and the Rating API as server routes under `/api` (Node runtime).
 - Supabase: Postgres for the data, and Storage for the public `cards/` files. The server talks to Supabase with the service role key. The medal PNGs from `shared/` are served as static files. The browser never touches Supabase directly.
 - sharp for cropping and the composite card.
-- MCPs from Shelled's Merry Shipmas list. Eye.Art (`https://eye.art/api/eye-mcp`) makes the AI card, called from the server routes with an MCP client.
-- Server-side secrets (Vercel environment variables): `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IMAGE_GEN_API_KEY`. Optional settings: `CARD_MODE`, `PHOTO_HOSTS` (hosts the server may download agent photos from), `AI_IMAGE_SIDE` (size of the photo copy the AI sees), and the secret `CRON_SECRET` (for the daily cleanup route).
+- Server-side secrets (Vercel environment variables): `ASI_ONE_API_KEY`, `AGENT_KEY`, `ADMIN_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Optional settings: `PHOTO_HOSTS` (hosts the server may download agent photos from), `AI_IMAGE_SIDE` (size of the photo copy the AI sees), and the secret `CRON_SECRET` (for the daily cleanup route).
 
 Who builds what:
 - @pelin: the Rating API (`/api/*`, shared spec section 6) with Claude Code.
@@ -28,10 +27,9 @@ Who builds what:
 
 Build order:
 1. `POST /api/rate` with the composite card, so the agent can ship v1.
-2. The AI card (shared spec 8a).
-3. The rating screens (3.1 to 3.5, 3.9).
-4. `GET /api/leaderboard`, `POST /api/entry`, the entry panel and the leaderboard page.
-5. The admin page.
+2. The rating screens (3.1 to 3.5, 3.9).
+3. `GET /api/leaderboard`, `POST /api/entry`, the entry panel and the leaderboard page.
+4. The admin page.
 
 ---
 
@@ -143,7 +141,7 @@ Use the API's `message` exactly when there is one. Otherwise:
 
 1. Endpoints in shared spec section 6, with the exact messages listed there.
 2. AI call per shared spec sections 2–3. Scoring per section 4.
-3. Card image per section 8: the AI card first (`CARD_MODE=ai`), with the composite card as the fallback, using the medal PNGs from section 9 (stored as static assets).
+3. Card image per section 8: the composite card, using the medal PNGs from section 9 (stored as static assets).
 4. Leaderboard rules per section 7, data per section 10, blocklist per section 11, limits per section 12.
 5. A daily cleanup job (shared spec section 10): `GET /api/cron/cleanup`, run by Vercel Cron from `vercel.json`, protected by `CRON_SECRET`.
 6. CORS: allow the website's own origin. The agent calls server to server, so it needs no CORS.
@@ -159,7 +157,6 @@ Use the API's `message` exactly when there is one. Otherwise:
 - Double-click on "Save": the button is disabled while the request runs.
 - A very tall or wide photo: the card crops around the rock.
 - No `rock_box` from the AI: the card uses the fallback medal position.
-- The AI card is slow or fails: the composite card is used, and the reply still arrives on time.
 - Leaderboard with 0, 1 or exactly 100 entries.
 - An admin deletes an entry while someone is viewing it: the leaderboard reloads without it.
 
@@ -169,7 +166,7 @@ Use the API's `message` exactly when there is one. Otherwise:
 
 - [ ] A rock photo on a phone goes from upload to result in under 15 seconds.
 - [ ] A cookie, a mug, a selfie and a blurry photo all show the right short rejection text.
-- [ ] The card shows the rock wearing the right medal, with no text on the image, and downloads. With `CARD_MODE=ai`, most cards are AI-made and slow ones fall back to the composite.
+- [ ] The card shows the rock wearing the right medal, with no text on the image, and downloads.
 - [ ] A rock that makes the top 100 is on the leaderboard right after it is rated, whether it came from the website or ASI:One, and its owner can set a 3-letter name and comment.
 - [ ] A blocked name shows "Not a valid name."
 - [ ] The admin can hide, unhide, delete (with confirm) and download a CSV.
