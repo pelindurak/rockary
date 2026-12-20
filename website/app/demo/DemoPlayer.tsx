@@ -58,8 +58,16 @@ function useTyped(target: string, active: boolean) {
 
 /** A drawn stand-in for the rock photo, so the demo needs no photo file. */
 function RockPicture({ medal }: { medal?: boolean }) {
+  if (medal) {
+    // The same card the site makes: the medal is placed by the real card code (scripts/demo-card.mjs).
+    return (
+      <div className="demo-picture">
+        <img src="/demo/rock-gold-card.jpg" alt="A rock wearing a gold medal" width={720} height={720} style={{ display: "block", width: "100%", height: "auto" }} />
+      </div>
+    );
+  }
   return (
-    <div className="demo-picture" role="img" aria-label={medal ? "A rock wearing a gold medal" : "A grey rock on a plain background"}>
+    <div className="demo-picture" role="img" aria-label="A grey rock on a plain background">
       <svg viewBox="0 0 400 300" aria-hidden="true">
         <rect width="400" height="300" fill="#6f6256" />
         <rect y="210" width="400" height="90" fill="#574c42" />
@@ -72,7 +80,6 @@ function RockPicture({ medal }: { medal?: boolean }) {
         <circle cx="260" cy="150" r="6" fill="#a9a094" />
         <path d="M105 190 C150 182 190 196 220 188" stroke="#b9b0a2" strokeWidth="5" fill="none" strokeLinecap="round" />
       </svg>
-      {medal && <img className="demo-medal" src="/demo/medal-gold.png" alt="" width={256} height={256} />}
     </div>
   );
 }
