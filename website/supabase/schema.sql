@@ -13,6 +13,7 @@ create table if not exists ratings (
   medal text not null check (medal in ('diamond', 'gold', 'silver', 'bronze', 'bad_rock')),
   rock_box jsonb,
   comment_hint text not null,
+  reason text,
   card_path text not null,
   card_kind text not null default 'composite' check (card_kind in ('ai', 'composite')),
   claim_token_hash text,
@@ -20,6 +21,8 @@ create table if not exists ratings (
   claimed boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table ratings add column if not exists reason text;
 
 create table if not exists leaderboard_entries (
   id uuid primary key default gen_random_uuid(),

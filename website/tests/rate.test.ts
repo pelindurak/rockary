@@ -21,6 +21,7 @@ const ROCK: Verdict = {
   damage: "none",
   rockBox: { x: 0.3, y: 0.3, w: 0.4, h: 0.4 },
   commentHint: "Rock from beach. Me find.",
+  reason: "Rich colors and a smooth shape.",
 };
 
 class FakeStore implements Store {
@@ -108,6 +109,7 @@ describe("rate", () => {
       medal: "gold",
       scores: { color: 8, shape: 9.1, texture: 8.4, pattern: 7.6 },
       comment_hint: "Rock from beach. Me find.",
+      reason: "Rich colors and a smooth shape.",
       on_board: true,
       rank: 12,
       entry_id: "e1",

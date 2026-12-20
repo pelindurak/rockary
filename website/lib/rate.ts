@@ -88,6 +88,8 @@ export interface RatingRow {
   medal: Medal;
   rock_box: RockBox | null;
   comment_hint: string;
+  /** The judge's one-sentence reason. Null on ratings made before it existed. */
+  reason: string | null;
   card_path: string;
   card_kind: "ai" | "composite";
 }
@@ -163,6 +165,8 @@ export type RateResponse =
       scores: Scores;
       card_url: string;
       comment_hint: string;
+      /** Why the rock scored as it did, in the judge's words. Null for older ratings. */
+      reason: string | null;
       /** True when the rock is on the leaderboard (it is added at once if it makes the top 100). */
       on_board: boolean;
       rank: number | null;
@@ -240,6 +244,7 @@ function okReply(row: RatingRow, deps: Deps, standing: BoardStanding): RateRespo
     scores: { color: row.color, shape: row.shape, texture: row.texture ?? row.overall, pattern: row.pattern },
     card_url: deps.store.cardUrl(row.card_path),
     comment_hint: row.comment_hint,
+    reason: row.reason ?? null,
     on_board: standing.board !== null,
     rank: standing.board?.rank ?? null,
     entry_id: standing.board?.entryId ?? null,
@@ -383,6 +388,7 @@ async function rateTimed(
     medal,
     rock_box: verdict.rockBox,
     comment_hint: verdict.commentHint,
+    reason: verdict.reason,
     card_path: cardPath,
     card_kind: "composite",
   };

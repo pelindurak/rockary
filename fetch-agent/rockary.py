@@ -343,6 +343,33 @@ def asks_for_name(reply):
     )
 
 
+PRAISE = {name: name for name in SCORE_NAMES}
+
+
+def _join(items):
+    return items[0] if len(items) == 1 else f"{items[0]} and {items[1]}"
+
+
+def explain(scores):
+    """A general-terms reason for the rating, worked out from the four scores. None if there are none."""
+    named = [(name, float(scores[name])) for name in SCORE_NAMES if name in scores]
+    if not named:
+        return None
+    ranked = sorted(named, key=lambda item: -item[1])
+    top, low = ranked[0], ranked[-1]
+    if top[1] - low[1] < 1.5:
+        if top[1] >= 7:
+            return "Why: strong all round, with no weak spot."
+        if top[1] < 5:
+            return "Why: nothing about it stood out, in any of the four."
+        return "Why: decent all round, but nothing stood out."
+    best = [PRAISE[name] for name, value in ranked[:2] if value >= top[1] - 0.5 and value >= 5]
+    text = f"Why: its {_join(best)} carried it" if best else "Why: little stood out"
+    if low[1] < 7:
+        text += f", while its {PRAISE[low[0]]} held it back"
+    return text + "."
+
+
 def format_result(reply):
     url = reply["card_url"]
     if not url.startswith(("https://", "http://")):
@@ -354,17 +381,23 @@ def format_result(reply):
         if name in scores
     )
     overall = _number(reply["overall"])
+    reason = reply.get("reason")
+    # The judge's own words when there are some; older ratings fall back to a line worked out from the scores.
+    why = f"Why: {reason.strip()}" if isinstance(reason, str) and reason.strip() else explain(scores)
+    why_line = f"{why}\n" if why else ""
     if reply["medal"] == "bad_rock":
         return (
             f"![Your rock]({url})\n\n"
             f"**Rockary score: {overall} / 10. Bad rock.**\n"
-            f"{line}\n\n"
+            f"{line}\n"
+            f"{why_line}\n"
             "Send another photo to try a new rock."
         )
     text = (
         f"![Your rock wearing its medal]({url})\n\n"
         f"**Rockary score: {overall} / 10. {reply['medal'].title()} medal.**\n"
-        f"{line}\n\n"
+        f"{line}\n"
+        f"{why_line}\n"
         f"[Download your rock]({url})"
     )
     if reply.get("on_board"):

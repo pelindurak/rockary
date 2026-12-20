@@ -28,6 +28,8 @@ Look at the photo and score the rock using the rules below. Return ONLY a JSON o
   "damage": "none" | "minor" | "major", // rule G1: is the rock broken? Use the damage sizes in the rules.
   "rock_box": { "x": number, "y": number, "w": number, "h": number } | null,
                           // the rock's position in the photo as fractions of the image (0-1), x,y = top-left corner
+  "reason": string,       // ONE plain sentence, max 90 characters, in general terms: what made the rock score as it did
+                          // (for example "Rich banded colors, but a cracked and dull surface."). No numbers.
   "comment_hint": string  // max 5 words, max 50 characters, caveman style, about WHERE the rock was found,
                           // guessed from the background. Example: "Rock from beach. Me find."
 }
@@ -68,6 +70,7 @@ export type Verdict =
       damage: Damage;
       rockBox: RockBox | null;
       commentHint: string;
+      reason: string | null;
     };
 
 export class JudgeTimeout extends Error {}
@@ -102,6 +105,14 @@ export function cleanHint(value: unknown): string {
   return words;
 }
 
+/** The judge's one-sentence reason, kept short and plain. Null if it gave none. */
+export function cleanReason(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/[^A-Za-z0-9 .,!?'";:()-]/g, "").replace(/\s+/g, " ").trim();
+  if (text.length < 3) return null;
+  return text.length > 120 ? `${text.slice(0, 117).trimEnd()}...` : text;
+}
+
 /** Parse the model's reply. Anything unusable counts as rejected with code "other". */
 export function parseVerdict(content: string): Verdict {
   const start = content.indexOf("{");
@@ -133,6 +144,7 @@ export function parseVerdict(content: string): Verdict {
     damage: parseDamage(data.damage),
     rockBox: parseBox(data.rock_box),
     commentHint: cleanHint(data.comment_hint),
+    reason: cleanReason(data.reason),
   };
 }
 
@@ -151,7 +163,7 @@ export async function judgeWithAsiOne(jpeg: Buffer, timeoutMs: number): Promise<
         model: process.env.ASI_ONE_MODEL || "asi1-mini",
         temperature: 0,
         // The reply is one small JSON object; a cap stops a rambling answer from costing time and money.
-        max_tokens: 200,
+        max_tokens: 300,
         messages: [
           { role: "system", content: JUDGE_PROMPT },
           {

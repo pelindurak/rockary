@@ -4,7 +4,7 @@ import { DEFAULT_HINT, JUDGE_PROMPT, RULES_TEXT, cleanHint, parseVerdict } from 
 describe("parseVerdict", () => {
   it("reads a good rock, even inside a code fence", () => {
     const v = parseVerdict(
-      '```json\n{"reject_code": null, "color": "8", "shape": 9.1, "texture": 8.4, "pattern": 7.6, "damage": "none", "rock_box": {"x": 0.2, "y": 0.3, "w": 0.4, "h": 0.3}, "comment_hint": "Rock from beach. Me find."}\n```',
+      '```json\n{"reject_code": null, "color": "8", "shape": 9.1, "texture": 8.4, "pattern": 7.6, "damage": "none", "rock_box": {"x": 0.2, "y": 0.3, "w": 0.4, "h": 0.3}, "reason": "Rich colors, but a chipped edge.", "comment_hint": "Rock from beach. Me find."}\n```',
     );
     expect(v).toEqual({
       kind: "rock",
@@ -15,6 +15,7 @@ describe("parseVerdict", () => {
       damage: "none",
       rockBox: { x: 0.2, y: 0.3, w: 0.4, h: 0.3 },
       commentHint: "Rock from beach. Me find.",
+      reason: "Rich colors, but a chipped edge.",
     });
   });
 

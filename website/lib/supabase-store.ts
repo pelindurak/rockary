@@ -20,7 +20,7 @@ function db(): SupabaseClient {
 }
 
 const RATING_COLUMNS =
-  "id, image_hash, source, color, shape, texture, pattern, overall, medal, rock_box, comment_hint, card_path, card_kind";
+  "id, image_hash, source, color, shape, texture, pattern, overall, medal, rock_box, comment_hint, reason, card_path, card_kind";
 
 export const supabaseStore: Store = {
   async allow(bucket, max) {
