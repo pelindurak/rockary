@@ -65,7 +65,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - One line: "Rate your rock. Earn a medal. Make the top 100."
 - Main button: "Upload a rock photo". On mobile it offers the camera or the photo library (`<input type="file" accept="image/*" capture="environment">` plus a library option).
 - The top 10 entries (rank, card thumbnail, initials, score, medal, comment), with a big "See the top 100" button underneath that opens the leaderboard.
-- Footer: "Also on ASI:One" with a link to the agent (`ASI_AGENT_URL`, set later).
+- No "Also on ASI:One" link on the home page. The ASI:One links live on `/demo`.
 
 ### 3.2 Before upload (client side)
 - Convert any image (including iPhone HEIC if the browser can decode it) to JPEG with a canvas.
@@ -87,7 +87,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 - Medal name: "Gold medal" / "Silver medal" / "Bronze medal" / "Diamond medal"
 - No sub-scores on the site: only the overall score is shown.
 - Button: "Download image". It downloads the card JPEG as `rockary-<score>.jpg`.
-- Button: "Rate another rock"
+- No "Rate another rock" button: it reads as if the rated rock is deleted. The upload button at the top stays the way to rate another.
 - If `on_board` is true, show the entry panel (3.6) right below.
 
 **Bad rock** (`medal` = `bad_rock`):

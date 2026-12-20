@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import BoardRow, { MEDAL_NAMES, type Entry } from "./BoardRow";
 import EntryPanel from "./EntryPanel";
 import { downloadCard } from "@/lib/download-card";
-import { AGENT_PROFILE_URL } from "@/lib/links";
 import { reveal } from "@/lib/reveal";
 import { blobToBase64, shrinkPhotoInBrowser } from "@/lib/shrink-client";
 
@@ -144,10 +143,7 @@ export default function Home() {
           <p className="after-rows">
             <button type="button" className="btn main" onClick={() => downloadCard(reply.card_url!, reply.overall ?? 0)}>
               Download image
-            </button>{" "}
-            {reply.medal !== "bad_rock" && (
-              <button type="button" className="btn" onClick={pickPhoto}>Rate another rock</button>
-            )}
+            </button>
           </p>
         </section>
       )}
@@ -190,9 +186,6 @@ export default function Home() {
         ))}
         <p className="after-rows">
           <Link className="btn main wide" href="/leaderboard">See the top 100</Link>
-        </p>
-        <p className="after-rows center">
-          <a className="demo-link" href={AGENT_PROFILE_URL} target="_blank" rel="noopener noreferrer">Also on ASI:One</a>
         </p>
       </section>
     </main>

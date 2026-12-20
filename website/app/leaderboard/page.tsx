@@ -67,6 +67,19 @@ export default function LeaderboardPage() {
         {entries?.map((entry) => (
           <BoardRow key={entry.entry_id} entry={entry} highlight={entry.entry_id === highlight} onOpen={setOpen} />
         ))}
+        {entries && entries.length > 0 && (
+          <p className="after-rows">
+            <button
+              type="button"
+              className="btn wide"
+              onClick={() =>
+                window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+              }
+            >
+              Scroll to top
+            </button>
+          </p>
+        )}
       </section>
 
       {open && (
