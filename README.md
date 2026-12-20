@@ -72,7 +72,3 @@ python agent-tests/test_agent_handler.py   # from the repo root
 The agent's secrets are listed in [`fetch-agent/.env.example`](fetch-agent/.env.example) and are set on Agentverse.
 
 Never commit keys or `.env` files.
-
-## Credits
-
-Built by [@pelindurak](https://github.com/pelindurak) and a teammate for Merry Shipmas, starting from [nerdconf/shipmas-starter](https://github.com/nerdconf/shipmas-starter).
