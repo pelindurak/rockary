@@ -8,7 +8,7 @@ import { AGENT_PROFILE_URL } from "@/lib/links";
 import { reveal } from "@/lib/reveal";
 
 // The example ASI:One chat. Paste the share link of a finished Rockary chat here; the button hides while this is empty.
-const ASI_CHAT_URL = "https://asi1.ai/shared-chat/76be9129-d4a8-4d74-ad63-b7085cc191df";
+const ASI_CHAT_URL = "https://asi1.ai/shared-chat/86f6017f-e746-4bb2-b2ed-9761211f925d";
 
 const DEMO = { overall: 8.7, medal: "gold", rank: 4, initials: "ROK", comment: "Rock from beach. Me find." };
 
