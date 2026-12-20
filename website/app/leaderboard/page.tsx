@@ -1,7 +1,7 @@
 "use client";
 // /leaderboard: shared spec 3.7. Up to 100 rows, tap a row for the full card, #<entry_id> scrolls to and highlights a row.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BoardRow, { MEDAL_NAMES, type Entry } from "../BoardRow";
 import { downloadCard } from "@/lib/download-card";
 
@@ -10,6 +10,7 @@ export default function LeaderboardPage() {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Entry | null>(null);
   const [highlight, setHighlight] = useState("");
+  const closeButton = useRef<HTMLButtonElement>(null);
 
   async function load() {
     setFailed(false);
@@ -38,14 +39,19 @@ export default function LeaderboardPage() {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(null);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.getElementById(open.entry_id)?.focus({ preventScroll: true });
+    };
   }, [open]);
 
   const download = (entry: Entry) => downloadCard(entry.card_url, entry.overall);
 
   return (
     <main className="app">
-      <section className="slab">
+      {/* inert while a card is open, so the keyboard stays in the popup */}
+      <section className="slab" inert={open !== null}>
         <h1>Leaderboard</h1>
         <p>
           <Link className="btn" href="/">Rate a rock</Link>
@@ -72,7 +78,7 @@ export default function LeaderboardPage() {
             </p>
             <p>
               <button type="button" className="btn main" onClick={() => download(open)}>Download image</button>{" "}
-              <button type="button" className="btn" onClick={() => setOpen(null)}>Close</button>
+              <button ref={closeButton} type="button" className="btn" onClick={() => setOpen(null)}>Close</button>
             </p>
           </div>
         </div>

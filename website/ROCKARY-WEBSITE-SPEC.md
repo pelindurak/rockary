@@ -98,7 +98,7 @@ Add this tag to the `<head>` of every public page (not `/admin`):
 ### 3.6 Entry panel (only when `on_board` is true)
 There is no joining step: the rock is already on the leaderboard, with the name `???` and the AI's hint as its comment. This panel lets the owner set the real name and comment.
 - Heading: "Your rock is #{rank} on the leaderboard!" If the reply has no `edit_token` (the entry already has a real name), show only the heading and a "See it on the leaderboard" button.
-- **Name picker, arcade style:** three letter slots. Each slot has up and down arrows that cycle A–Z and wrap around. Users can also type letters on a keyboard; focus moves to the next slot. Default: "AAA".
+- **Name:** one text box for 3 letters, A to Z, shown in capitals. Left empty, the name is "ROK".
 - **Where did you find it?** A text box. Placeholder (grey hint text) = `comment_hint` from the API, for example "Rock from beach. Me find." Under the box: "5 words, 50 characters. Caveman talk welcome." Show a live count of words and characters.
 - If the box is empty on submit, use the hint text as the comment.
 - Button: "Save". It calls `POST /api/entry` with `rating_id`, `edit_token`, `initials` and `comment`.

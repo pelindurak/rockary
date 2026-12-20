@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import BoardRow, { MEDAL_NAMES, type Entry } from "./BoardRow";
 import EntryPanel from "./EntryPanel";
 import { downloadCard } from "@/lib/download-card";
+import { AGENT_PROFILE_URL } from "@/lib/links";
+import { reveal } from "@/lib/reveal";
 import { blobToBase64, shrinkPhotoInBrowser } from "@/lib/shrink-client";
 
 interface RateReply {
@@ -29,13 +31,20 @@ export default function Home() {
   /** The owner deleted this rock, so its card and photo must not stay on screen. */
   const [removed, setRemoved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [top, setTop] = useState<Entry[]>([]);
+  const [top, setTop] = useState<Entry[] | null>(null);
+  const [topFailed, setTopFailed] = useState(false);
+  /** The picked photo, shown dimmed while it is judged. */
+  const [preview, setPreview] = useState("");
+  const pickPhoto = () => fileInput.current?.click();
+
+  useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
 
   function loadTop() {
+    setTopFailed(false);
     fetch("/api/leaderboard", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && setTop((data.entries ?? []).slice(0, 10)))
-      .catch(() => undefined);
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((data) => setTop((data.entries ?? []).slice(0, 10)))
+      .catch(() => setTopFailed(true));
   }
 
   useEffect(loadTop, []);
@@ -45,6 +54,7 @@ export default function Home() {
     setBusy(true);
     setReply(null);
     setRemoved(false);
+    setPreview("");
     let small: Blob;
     try {
       small = await shrinkPhotoInBrowser(file);
@@ -53,6 +63,7 @@ export default function Home() {
       setBusy(false);
       return;
     }
+    setPreview(URL.createObjectURL(small));
     try {
       const response = await fetch("/api/rate", {
         method: "POST",
@@ -93,31 +104,50 @@ export default function Home() {
           type="button"
           className="hand"
           disabled={busy}
-          onClick={() => fileInput.current?.click()}
+          onClick={pickPhoto}
           aria-label="Upload a rock photo"
         >
           <img src="/images/hand.png" alt="" width={1280} height={1280} />
           <span>Upload a rock photo</span>
         </button>
-        {busy && <p role="status">Judging your rock...</p>}
         <p className="hint">
           A good rock goes on the public leaderboard with its photo. You can remove it for 30 minutes after rating it.
         </p>
       </section>
+      {busy && preview && (
+        <section className="slab center" ref={reveal}>
+          <div className="judging">
+            <img src={preview} alt="Your photo" />
+            <span className="spinner" aria-hidden="true" />
+          </div>
+          <p role="status">Judging your rock...</p>
+        </section>
+      )}
       {reply?.status === "ok" && reply.card_url && !removed && (
-        <section className="slab">
+        <section className="slab" ref={reveal}>
           <img src={reply.card_url} alt="Your rock card" className="card-frame" />
           <div className="res">
             <div className="score">
               {reply.overall}
               <small> / 10</small>
             </div>
-            <div className={`medal-name medal-${reply.medal}`}>{MEDAL_NAMES[reply.medal ?? ""] ?? reply.medal}</div>
+            {reply.medal !== "bad_rock" && (
+              <div className={`medal-name medal-${reply.medal}`}>{MEDAL_NAMES[reply.medal ?? ""] ?? reply.medal}</div>
+            )}
           </div>
+          {reply.medal === "bad_rock" && (
+            <div className="center">
+              <button type="button" className="btn main wide" onClick={pickPhoto}>Bad rock</button>
+              <p className="hint">Try another rock.</p>
+            </div>
+          )}
           <p className="after-rows">
             <button type="button" className="btn main" onClick={() => downloadCard(reply.card_url!, reply.overall ?? 0)}>
               Download image
-            </button>
+            </button>{" "}
+            {reply.medal !== "bad_rock" && (
+              <button type="button" className="btn" onClick={pickPhoto}>Rate another rock</button>
+            )}
           </p>
         </section>
       )}
@@ -138,17 +168,31 @@ export default function Home() {
         />
       )}
       {reply && reply.status !== "ok" && (
-        <section className="slab center">
+        <section className="slab center" ref={reveal}>
           <p className="error">{reply.message}</p>
+          <button type="button" className="btn main" onClick={pickPhoto}>
+            {reply.status === "rejected" ? "Try another photo" : "Try again"}
+          </button>
         </section>
       )}
       <section className="slab">
-        {top.length > 0 && <h2>Top 10</h2>}
-        {top.map((entry) => (
+        <h2>Top 10</h2>
+        {topFailed && (
+          <>
+            <p>Could not load the leaderboard.</p>
+            <p><button type="button" className="btn" onClick={loadTop}>Try again</button></p>
+          </>
+        )}
+        {!topFailed && top === null && <p role="status">Loading...</p>}
+        {top?.length === 0 && <p>No rocks yet. Be the first.</p>}
+        {top?.map((entry) => (
           <BoardRow key={entry.entry_id} entry={entry} />
         ))}
         <p className="after-rows">
           <Link className="btn main wide" href="/leaderboard">See the top 100</Link>
+        </p>
+        <p className="after-rows center">
+          <a className="demo-link" href={AGENT_PROFILE_URL} target="_blank" rel="noopener noreferrer">Also on ASI:One</a>
         </p>
       </section>
     </main>

@@ -4,17 +4,16 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import BoardRow, { type Entry } from "../BoardRow";
+import { AGENT_PROFILE_URL } from "@/lib/links";
+import { reveal } from "@/lib/reveal";
 
 // The example ASI:One chat. Paste the share link of a finished Rockary chat here; the button hides while this is empty.
 const ASI_CHAT_URL = "https://asi1.ai/shared-chat/486de51b-229e-441d-a867-8e77d7fce5dc";
 
-const AGENT_PROFILE_URL =
-  "https://agentverse.ai/agents/details/agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u/profile";
-
 const DEMO = { overall: 8.7, medal: "gold", rank: 4, initials: "ROK", comment: "Rock from beach. Me find." };
 
 const BOARD: Entry[] = [
-  { entry_id: "d1", rank: 1, initials: "AMY", overall: 9.8, medal: "diamond", comment: "Creek bed. Shiny. Me keep.", card_url: "/demo/medal-gold.png" },
+  { entry_id: "d1", rank: 1, initials: "AMY", overall: 9.8, medal: "diamond", comment: "Creek bed. Shiny. Me keep.", card_url: "/demo/medal-diamond.png" },
   { entry_id: "d2", rank: 2, initials: "BOB", overall: 9.1, medal: "gold", comment: "Under big tree. Me happy.", card_url: "/demo/medal-gold.png" },
   { entry_id: "d3", rank: 3, initials: "LEO", overall: 8.9, medal: "gold", comment: "Mountain top. Cold hands.", card_url: "/demo/medal-gold.png" },
 ];
@@ -163,13 +162,13 @@ export default function DemoPlayer() {
       {mode === "web" ? (
         <>
           {step >= 0 && (
-            <section className="slab center">
+            <section className="slab center" ref={reveal}>
               <RockPicture />
               {step === 1 && <p role="status">Judging your rock...</p>}
             </section>
           )}
           {step >= 2 && (
-            <section className="slab">
+            <section className="slab" ref={reveal}>
               <RockPicture medal />
               <div className="res">
                 <div className="score">
@@ -184,7 +183,7 @@ export default function DemoPlayer() {
             </section>
           )}
           {step >= 3 && !done && (
-            <section className="slab">
+            <section className="slab" ref={reveal}>
               <h2>Your rock is #{DEMO.rank} on the leaderboard!</h2>
               <p>Add your name and where you found it.</p>
               <div className="field-label">Your name</div>
@@ -194,7 +193,7 @@ export default function DemoPlayer() {
             </section>
           )}
           {done && (
-            <section className="slab">
+            <section className="slab" ref={reveal}>
               <h2>Saved. You&apos;re #{DEMO.rank} on the leaderboard!</h2>
             </section>
           )}
@@ -210,13 +209,13 @@ export default function DemoPlayer() {
       ) : (
         step >= 0 && (
           <section className="slab demo-chat" aria-label="Simulated ASI:One chat">
-            <div className="bubble me">
+            <div className="bubble me" ref={reveal}>
               <RockPicture />
               Rate my rock
             </div>
-            {step >= 1 && step < 2 && <div className="bubble bot" role="status">Rockary is typing...</div>}
+            {step >= 1 && step < 2 && <div className="bubble bot" role="status" ref={reveal}>Rockary is typing...</div>}
             {step >= 2 && (
-              <div className="bubble bot">
+              <div className="bubble bot" ref={reveal}>
                 <RockPicture medal />
                 <b>Rockary score: {DEMO.overall} / 10. Gold medal.</b>
                 <p>Your rock is #{DEMO.rank} on the Rockary leaderboard!</p>
@@ -224,7 +223,7 @@ export default function DemoPlayer() {
               </div>
             )}
             {step >= 3 && (
-              <div className="bubble bot">
+              <div className="bubble bot" ref={reveal}>
                 <b>You&apos;re #{DEMO.rank} on the leaderboard!</b>
                 <p>Add your name and where you found your rock.</p>
                 <div className="field-label">Your name (3 letters)</div>
@@ -237,7 +236,7 @@ export default function DemoPlayer() {
               </div>
             )}
             {done && (
-              <div className="bubble bot">Rockary: Saved. You&apos;re #{DEMO.rank} on the board!</div>
+              <div className="bubble bot" ref={reveal}>Rockary: Saved. You&apos;re #{DEMO.rank} on the board!</div>
             )}
             {step >= 2 && <UploadOwn main />}
           </section>

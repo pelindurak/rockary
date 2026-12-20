@@ -153,10 +153,13 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
           placeholder={hint}
           autoComplete="off"
           onChange={(e) => setComment(e.target.value)}
-          aria-describedby="where-count"
+          aria-describedby="where-help where-count"
         />
+        <div className="hint" id="where-help">
+          5 words, 50 characters. Caveman talk welcome. Left empty, we keep: {hint}
+        </div>
         <div className="hint" id="where-count">
-          5 words, 50 characters. Caveman talk welcome. Left empty, we keep "{hint}". {words} {words === 1 ? "word" : "words"}, {comment.length} characters
+          {words} {words === 1 ? "word" : "words"}, {comment.length} {comment.length === 1 ? "character" : "characters"}
         </div>
         {errors.comment && <p className="error" role="alert">{errors.comment}</p>}
         {errors.token && <p className="error" role="alert">{errors.token}</p>}

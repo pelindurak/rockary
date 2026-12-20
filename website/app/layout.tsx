@@ -3,6 +3,8 @@ import "./globals.css";
 import CaveBackdrop from "./CaveBackdrop";
 
 export const metadata = {
+  metadataBase: new URL("https://rockary.vercel.app"),
+  twitter: { card: "summary_large_image" },
   title: "Rockary",
   description: "Rate your rock. Earn a medal. Make the top 100.",
 };
