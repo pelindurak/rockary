@@ -78,6 +78,15 @@ function RockPicture({ medal }: { medal?: boolean }) {
   );
 }
 
+/** The way out of the simulation: rating a real photo happens on the home page. */
+function UploadOwn({ main }: { main?: boolean }) {
+  return (
+    <Link className={`btn wide${main ? " main" : ""}`} href="/">
+      Upload your own rock
+    </Link>
+  );
+}
+
 export default function DemoPlayer() {
   const [mode, setMode] = useState<Mode>("web");
   const [step, setStep] = useState<Step>(-1); // -1 = not started
@@ -137,6 +146,9 @@ export default function DemoPlayer() {
             {running ? "Playing..." : done ? "Play it again" : "Play the demo"}
           </button>
         </p>
+        <p>
+          <UploadOwn />
+        </p>
         {step >= 0 && (
           <ol className="demo-steps" aria-label="Progress">
             {beats.map(([label], i) => (
@@ -166,6 +178,9 @@ export default function DemoPlayer() {
                 </div>
                 <div className="medal-name medal-gold">Gold medal</div>
               </div>
+              <p className="after-rows">
+                <UploadOwn main />
+              </p>
             </section>
           )}
           {step >= 3 && !done && (
@@ -224,14 +239,16 @@ export default function DemoPlayer() {
             {done && (
               <div className="bubble bot">Rockary: Saved. You&apos;re #{DEMO.rank} on the board!</div>
             )}
+            {step >= 2 && <UploadOwn main />}
           </section>
         )
       )}
 
       <section className="slab center">
         <h2>Try it for real</h2>
+        <p>Upload a photo of your own rock and get its real score.</p>
         <p>
-          <Link className="btn main" href="/">Rate a rock on the website</Link>
+          <UploadOwn main />
         </p>
         {ASI_CHAT_URL && (
           <p>
