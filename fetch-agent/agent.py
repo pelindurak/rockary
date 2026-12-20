@@ -28,7 +28,6 @@ import rockary
 from fetch_users_ping import _post_ping
 
 STORAGE_URL = "https://agentverse.ai/v1/storage"
-LOOKING_TEXT = "Rockary: Looking at your rock..."
 
 agent = Agent()
 chat_proto = Protocol(spec=chat_protocol_spec)
@@ -115,13 +114,6 @@ async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage):
     if not text and not photo:
         return
 
-    # A rating takes several seconds, so say something first. Sent alongside the rating, so it adds no time.
-    looking = None
-    if photo:
-        looking = asyncio.create_task(
-            ctx.send(sender, _message(TextContent(type="text", text=LOOKING_TEXT)))
-        )
-
     reply = await rockary.handle(
         ctx.storage,
         sender,
@@ -130,12 +122,6 @@ async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage):
         photo_url=_photo_link(photo) if photo else None,
         log=ctx.logger.info,
     )
-    if looking:
-        # Keeps the two messages in order. A failed notice must not lose the rating.
-        try:
-            await looking
-        except Exception as error:
-            ctx.logger.info(f"Rockary notice failed: {type(error).__name__}")
     if getattr(reply, "card", None):
         # One message: the result text, then (in ASI:One) a form for the name and comment of the rock on the leaderboard.
         await ctx.send(sender, _card_message(str(reply), "custom", reply.card))
