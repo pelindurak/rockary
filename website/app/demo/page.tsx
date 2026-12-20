@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function DemoPage() {
   return (
-    <main className="app">
+    <main className="app wide-app">
       <DemoPlayer />
     </main>
   );

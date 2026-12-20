@@ -89,7 +89,8 @@ export default function Home() {
     (reply.medal === "bad_rock" || (reply.on_board && !!reply.edit_token && !saved && !removed));
 
   return (
-    <main className="app">
+    <main className="app cols">
+      <div className="col">
       {!pending && !(busy && preview) && (
       <section className="slab center">
         <h1 className="logo">
@@ -181,6 +182,8 @@ export default function Home() {
           </button>
         </section>
       )}
+      </div>
+      <div className="col">
       <section className="slab">
         <h2>Top 10</h2>
         {topFailed && (
@@ -198,6 +201,7 @@ export default function Home() {
           <Link className="btn main wide" href="/leaderboard">See the top 100</Link>
         </p>
       </section>
+      </div>
     </main>
   );
 }

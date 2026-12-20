@@ -49,7 +49,7 @@ export default function LeaderboardPage() {
   const download = (entry: Entry) => downloadCard(entry.card_url, entry.overall);
 
   return (
-    <main className="app">
+    <main className="app wide-app">
       {/* inert while a card is open, so the keyboard stays in the popup */}
       <section className="slab" inert={open !== null}>
         <h1>Leaderboard</h1>
@@ -64,9 +64,11 @@ export default function LeaderboardPage() {
         )}
         {!failed && entries === null && <p role="status">Loading...</p>}
         {entries?.length === 0 && <p>No rocks yet. Be the first.</p>}
-        {entries?.map((entry) => (
-          <BoardRow key={entry.entry_id} entry={entry} highlight={entry.entry_id === highlight} onOpen={setOpen} />
-        ))}
+        <div className="board-rows">
+          {entries?.map((entry) => (
+            <BoardRow key={entry.entry_id} entry={entry} highlight={entry.entry_id === highlight} onOpen={setOpen} />
+          ))}
+        </div>
         {entries && entries.length > 0 && (
           <p className="after-rows">
             <button

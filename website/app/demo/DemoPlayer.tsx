@@ -125,7 +125,8 @@ export default function DemoPlayer() {
   ];
 
   return (
-    <>
+    <div className="cols">
+      <div className="col">
       <section className="slab center">
         <h1 className="logo">
           <img src="/images/logo.png" alt="Rockary" width={1600} height={420} />
@@ -159,6 +160,24 @@ export default function DemoPlayer() {
         )}
       </section>
 
+      <section className="slab center">
+        <h2>Try it for real</h2>
+        <p>Upload a photo of your own rock and get its real score.</p>
+        <p>
+          <UploadOwn main />
+        </p>
+        {ASI_CHAT_URL && (
+          <p>
+            <a className="btn" href={ASI_CHAT_URL} target="_blank" rel="noopener noreferrer">See an example ASI:One chat</a>
+          </p>
+        )}
+        <p>
+          <a className="btn" href={AGENT_PROFILE_URL} target="_blank" rel="noopener noreferrer">Rockary on Agentverse</a>
+        </p>
+      </section>
+      </div>
+
+      <div className="col">
       {mode === "web" ? (
         <>
           {step >= 0 && (
@@ -242,22 +261,7 @@ export default function DemoPlayer() {
           </section>
         )
       )}
-
-      <section className="slab center">
-        <h2>Try it for real</h2>
-        <p>Upload a photo of your own rock and get its real score.</p>
-        <p>
-          <UploadOwn main />
-        </p>
-        {ASI_CHAT_URL && (
-          <p>
-            <a className="btn" href={ASI_CHAT_URL} target="_blank" rel="noopener noreferrer">See an example ASI:One chat</a>
-          </p>
-        )}
-        <p>
-          <a className="btn" href={AGENT_PROFILE_URL} target="_blank" rel="noopener noreferrer">Rockary on Agentverse</a>
-        </p>
-      </section>
-    </>
+      </div>
+    </div>
   );
 }
