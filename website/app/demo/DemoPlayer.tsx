@@ -208,29 +208,6 @@ export default function DemoPlayer() {
               </p>
             </section>
           )}
-          {step >= 3 && !done && (
-            <section className="slab" ref={reveal}>
-              <h2>Your rock is #{DEMO.rank} on the leaderboard!</h2>
-              <p>Add your name and where you found it.</p>
-              <div className="field-label">Your name</div>
-              <div className="text name-input demo-field" aria-label="Your name">{typedName || "\u00a0"}</div>
-              <div className="field-label">Where did you find it?</div>
-              <div className="text demo-field" aria-label="Where did you find it">{typedComment || "\u00a0"}</div>
-            </section>
-          )}
-          {done && (
-            <section className="slab" ref={reveal}>
-              <h2>Saved. You&apos;re #{DEMO.rank} on the leaderboard!</h2>
-            </section>
-          )}
-          {step >= 3 && (
-            <section className="slab">
-              <h2>Top 10</h2>
-              {board.map((entry) => (
-                <BoardRow key={entry.entry_id} entry={entry} highlight={entry.entry_id === "you"} />
-              ))}
-            </section>
-          )}
         </>
       ) : (
         step >= 0 && (
@@ -267,6 +244,36 @@ export default function DemoPlayer() {
             {step >= 2 && <UploadOwn main />}
           </section>
         )
+      )}
+      </div>
+
+      <div className="col">
+      {mode === "web" && (
+        <>
+          {step >= 3 && !done && (
+            <section className="slab" ref={reveal}>
+              <h2>Your rock is #{DEMO.rank} on the leaderboard!</h2>
+              <p>Add your name and where you found it.</p>
+              <div className="field-label">Your name</div>
+              <div className="text name-input demo-field" aria-label="Your name">{typedName || "\u00a0"}</div>
+              <div className="field-label">Where did you find it?</div>
+              <div className="text demo-field" aria-label="Where did you find it">{typedComment || "\u00a0"}</div>
+            </section>
+          )}
+          {done && (
+            <section className="slab" ref={reveal}>
+              <h2>Saved. You&apos;re #{DEMO.rank} on the leaderboard!</h2>
+            </section>
+          )}
+          {step >= 3 && (
+            <section className="slab">
+              <h2>Top 10</h2>
+              {board.map((entry) => (
+                <BoardRow key={entry.entry_id} entry={entry} highlight={entry.entry_id === "you"} />
+              ))}
+            </section>
+          )}
+        </>
       )}
       </div>
     </div>
