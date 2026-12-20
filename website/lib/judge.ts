@@ -7,7 +7,8 @@ import type { Damage } from "./scoring";
 // The scoring rules live in ../ROCK-SCORING-RULES.md (copied to assets/ by scripts/copy-shared.mjs).
 // Edit that file to change how rocks are judged; the prompt below is built from it.
 function loadRules(): string {
-  for (const path of [join(process.cwd(), "assets", "ROCK-SCORING-RULES.md"), join(process.cwd(), "..", "ROCK-SCORING-RULES.md")]) {
+  const cwd = process.cwd();
+  for (const path of [join(/*turbopackIgnore: true*/ cwd, "assets", "ROCK-SCORING-RULES.md"), join(/*turbopackIgnore: true*/ cwd, "..", "ROCK-SCORING-RULES.md")]) {
     if (existsSync(path)) return readFileSync(path, "utf8").trim();
   }
   throw new Error("ROCK-SCORING-RULES.md not found: run npm run copy-shared");
