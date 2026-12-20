@@ -54,7 +54,7 @@ export default function LeaderboardPage() {
       <section className="slab" inert={open !== null}>
         <h1>Leaderboard</h1>
         <p>
-          <Link className="btn" href="/">Rate a rock</Link>
+          <Link className="btn" href="/">← Go back to main page</Link>
         </p>
         {failed && (
           <>
