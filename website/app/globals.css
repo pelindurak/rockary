@@ -284,6 +284,10 @@ p:has(> .btn.wide) { max-width: none; }
   .app { max-width: 1120px; padding-left: 32px; padding-right: 32px; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
   .cols > .col { min-width: 0; }
+  /* Home page: boxes queue left to right, top to bottom; a box alone in its row spans the row. */
+  .queue { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .queue > .slab { min-width: 0; }
+  .queue > section:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
   h1.logo { max-width: 420px; }
   .board-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
   .board-rows .row:nth-child(-n+2)::before { display: none; }
