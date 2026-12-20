@@ -370,6 +370,49 @@ class RockaryTest(unittest.TestCase):
         self.assertEqual(len(self.api.calls), calls)
         self.assertEqual(self.step(), "comment")
 
+    def ask_to_delete(self, text="delete my rock"):
+        self.say(photo=JPEG)
+        self.api.claim = {"status": "removed"}
+        return self.say(text)
+
+    def removals(self):
+        return [body for _, body in self.api.calls if body.get("action") == "remove"]
+
+    def test_a_wish_to_delete_asks_yes_or_no_first(self):
+        reply = self.ask_to_delete()
+        self.assertEqual(reply, rockary.CONFIRM_REMOVE_TEXT)
+        buttons = reply.card["root"]["children"][0]["children"]
+        self.assertEqual([b["action"]["selection"]["action"] for b in buttons], ["confirm_remove", "keep_rock"])
+        self.assertEqual(self.removals(), [])
+        self.assertEqual(self.say("yes"), rockary.REMOVED_TEXT)
+        self.assertEqual(len(self.removals()), 1)
+
+    def test_no_keeps_the_rock(self):
+        self.ask_to_delete()
+        self.assertEqual(self.say("no"), rockary.KEPT_TEXT)
+        self.assertEqual(self.removals(), [])
+
+    def test_the_chat_model_can_spot_a_wish_to_delete(self):
+        self.chat_reply = "[REMOVE]"
+        reply = self.ask_to_delete("I do not want that picture up there anymore")
+        self.assertEqual(reply, rockary.CONFIRM_REMOVE_TEXT)
+        self.assertEqual(self.say('{"action": "confirm_remove"}'), rockary.REMOVED_TEXT)
+
+    def test_button_press_passed_on_as_a_sentence(self):
+        self.ask_to_delete()
+        self.assertEqual(self.say("The user selected action confirm_remove"), rockary.REMOVED_TEXT)
+
+    def test_a_later_yes_deletes_nothing(self):
+        self.ask_to_delete()
+        self.say("how are you today?")
+        self.say("yes")
+        self.assertEqual(self.removals(), [])
+
+    def test_nothing_to_delete_shows_no_question(self):
+        reply = self.say("delete my rock")
+        self.assertEqual(reply, rockary.NOTHING_TO_REMOVE_TEXT)
+        self.assertIsNone(reply.card)
+
     def test_remove_deletes_the_latest_rock_once(self):
         self.say(photo=JPEG)
         self.say(json.dumps({"action": "skip_entry"}))

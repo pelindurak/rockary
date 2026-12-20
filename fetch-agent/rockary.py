@@ -40,7 +40,8 @@ How the game works, in case the user asks:
 - The user sends a photo of one rock. You rate its color, shape, texture and pattern out of 10 and give an overall score.
 - Great rocks earn a medal (gold, silver, bronze). Poor ones get a bad rock verdict.
 - Rocks that score well go on the public leaderboard on the Rockary website by themselves. The user can then add 3 letters as a name and a short note about where they found it.
-- For 30 minutes after rating, the user can send the word remove to delete their rock and its photo.
+- For 30 minutes after rating, the user can delete their rock and its photo.
+- If the user wants their rock, photo or leaderboard entry deleted or taken down, in any words or language, reply with exactly [REMOVE] and nothing else. The game then asks them to confirm. Never say yourself that you cannot delete it or that it is deleted.
 - The website shows each rock's card with its photo and scores, and the top 100 leaderboard.
 - Photos must be a real rock, in focus, with no faces. Photos on the leaderboard are public.
 For casual chat (hello, how are you, thanks), answer in character, then gently invite them to send a rock photo.
@@ -64,6 +65,16 @@ CHAT_WORDS = frozenset(
     "cool nice great good thanks hello help what awesome amazing".split()
 ) | {"thank you"}
 QUESTION = re.compile(r"\?\s*$|^(what|how|why|who|can you|is this|is it)\b", re.IGNORECASE)
+CONFIRM_REMOVE_TEXT = 'Rockary: Do you want to delete your last rock and its photo? Answer "yes" or "no".'
+KEPT_TEXT = "Rockary: OK, your rock stays."
+# The chat model answers with this when the user wants their rock deleted.
+REMOVE_MARK = "[REMOVE]"
+# Common ways of asking, so the question still comes up if the chat model is down or misses it.
+REMOVE_INTENT = re.compile(
+    r"^(please |can you |could you |i want to |i'd like to )*(remove|delete|erase|take down)"
+    r"( (it|this|that|(my|the|this|that)( last)? (rock|stone|photo|image|picture|entry)))?( please)?[ .!?]*$",
+    re.IGNORECASE,
+)
 CARD_TEXT = "Add your name and where you found your rock."
 NAME_TEXT = "Rockary: Use exactly 3 letters."
 NAME_REMINDER = 'Your name card is still open: send 3 letters (like ROK), or "skip".'
@@ -144,6 +155,33 @@ def entry_card(hint, rank):
             ],
         }
     }
+
+
+def remove_card():
+    """Interactive card with the yes/no choice before a rock is deleted."""
+
+    def button(label, action, primary=False):
+        return {"type": "button", "label": label, "primary": primary, "action": {"selection": {"action": action}}}
+
+    return {
+        "root": {
+            "type": "section",
+            "title": "Delete your last rock?",
+            "subtitle": "Its photo and leaderboard entry go too.",
+            "children": [
+                {
+                    "type": "group",
+                    "direction": "row",
+                    "gap": 8,
+                    "children": [button("Yes, delete it", "confirm_remove", True), button("No, keep it", "keep_rock")],
+                }
+            ],
+        }
+    }
+
+
+class WantsRemove(Exception):
+    """The chat model understood that the user wants their rock deleted."""
 
 
 def _env_seconds(name, default):
@@ -490,6 +528,8 @@ async def _chat(text, llm, log, rock=None):
         return INTRO
     if reply and leaks_prompt(reply):
         return INJECTION_TEXT
+    if reply and REMOVE_MARK in reply:
+        raise WantsRemove
     return reply or INTRO
 
 
@@ -548,9 +588,22 @@ async def _save_entry(storage, sender, state, initials, comment, api, from_card)
     return Reply(f"Rockary: {reply['message']} Try again.")
 
 
+def _removable(rock):
+    return bool(rock and rock.get("edit_token") and time.time() < rock.get("expires_at", 0))
+
+
+def _ask_remove(storage, sender, rock):
+    """Ask before deleting, unless there is nothing that can be deleted."""
+    if not _removable(rock):
+        return Reply(NOTHING_TO_REMOVE_TEXT)
+    rock["confirm_remove"] = True
+    storage.set(f"rock:{sender}", rock)
+    return Reply(CONFIRM_REMOVE_TEXT, remove_card())
+
+
 async def _remove(storage, sender, rock, api):
     """Delete the latest rock, while its edit token is still good."""
-    if not rock or not rock.get("edit_token") or time.time() >= rock.get("expires_at", 0):
+    if not _removable(rock):
         return Reply(NOTHING_TO_REMOVE_TEXT)
     reply = await asyncio.to_thread(
         api, "/entry", {"action": "remove", "rating_id": rock["rating_id"], "edit_token": rock["edit_token"]}
@@ -563,6 +616,28 @@ async def _remove(storage, sender, rock, api):
 
 
 async def _converse(storage, sender, text, state, api, llm=post_chat, log=print):
+    rock = storage.get(f"rock:{sender}")
+    selection = _card_selection(text)
+    action = (selection or {}).get("action")
+    word = text.lower().strip(' ".!')
+    # The question only counts for the very next message.
+    asked = bool(rock and rock.pop("confirm_remove", False))
+    if asked:
+        storage.set(f"rock:{sender}", rock)
+    # ASI:One may pass a button press on as a sentence, so look for the action's name too.
+    if action == "confirm_remove" or "confirm_remove" in word or (asked and word in ("yes", "y")):
+        return await _remove(storage, sender, rock, api)
+    if action == "keep_rock" or "keep_rock" in word or (asked and word in ("no", "n")):
+        return Reply(KEPT_TEXT)
+    if REMOVE_INTENT.match(text) and word not in ("remove", "remove my rock"):
+        return _ask_remove(storage, sender, rock)
+    try:
+        return await _answer(storage, sender, text, state, api, llm, log)
+    except WantsRemove:
+        return _ask_remove(storage, sender, rock)
+
+
+async def _answer(storage, sender, text, state, api, llm, log):
     key = f"state:{sender}"
     rock = storage.get(f"rock:{sender}")
     selection = _card_selection(text)

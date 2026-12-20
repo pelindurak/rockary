@@ -26,6 +26,8 @@ interface RateReply {
 export default function Home() {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<RateReply | null>(null);
+  /** The owner deleted this rock, so its card and photo must not stay on screen. */
+  const [removed, setRemoved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [top, setTop] = useState<Entry[]>([]);
 
@@ -42,6 +44,7 @@ export default function Home() {
     if (!file) return;
     setBusy(true);
     setReply(null);
+    setRemoved(false);
     let small: Blob;
     try {
       small = await shrinkPhotoInBrowser(file);
@@ -101,7 +104,7 @@ export default function Home() {
           A good rock goes on the public leaderboard with its photo. You can remove it for 30 minutes after rating it.
         </p>
       </section>
-      {reply?.status === "ok" && reply.card_url && (
+      {reply?.status === "ok" && reply.card_url && !removed && (
         <section className="slab">
           <img src={reply.card_url} alt="Your rock card" className="card-frame" />
           <div className="res">
@@ -128,7 +131,10 @@ export default function Home() {
           expiresAt={reply.edit_expires_at ?? null}
           hint={reply.comment_hint ?? "Me find rock."}
           onSaved={loadTop}
-          onRemoved={loadTop}
+          onRemoved={() => {
+            setRemoved(true);
+            loadTop();
+          }}
         />
       )}
       {reply && reply.status !== "ok" && (
