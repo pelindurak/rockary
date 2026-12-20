@@ -11,6 +11,7 @@ interface Props {
   expiresAt: string | null;
   hint: string;
   onSaved?: () => void;
+  onRemoved?: () => void;
 }
 
 function minutesLeft(expiresAt: string | null): number | null {
@@ -18,7 +19,8 @@ function minutesLeft(expiresAt: string | null): number | null {
   return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 60_000));
 }
 
-export default function EntryPanel({ ratingId, editToken, entryId, rank, expiresAt, hint, onSaved }: Props) {
+export default function EntryPanel({ ratingId, editToken, entryId, rank, expiresAt, hint, onSaved, onRemoved }: Props) {
+  const [removed, setRemoved] = useState(false);
   const [name, setName] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,9 +62,44 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
       if (reply.status === "invalid") setErrors({ [reply.field]: reply.message });
       else setErrors({ token: reply.message ?? "Something went wrong. Please try again." });
     } catch {
-      setErrors({ token: "No connection. Check your internet and try again." });
+      setErrors({ token: "Could not save. Please try again." });
     }
     setBusy(false);
+  }
+
+  async function remove() {
+    if (busy || !window.confirm("Remove your rock and its photo from Rockary?")) return;
+    setBusy(true);
+    setErrors({});
+    try {
+      const response = await fetch("/api/entry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remove", rating_id: ratingId, edit_token: editToken }),
+      });
+      const reply = await response.json();
+      if (reply.status === "removed") {
+        setRemoved(true);
+        onRemoved?.();
+      } else setErrors({ token: reply.message ?? "Something went wrong. Please try again." });
+    } catch {
+      setErrors({ token: "Could not remove it. Please try again." });
+    }
+    setBusy(false);
+  }
+
+  const removeButton = (
+    <button type="button" className="btn" disabled={busy} onClick={remove}>
+      Remove my rock
+    </button>
+  );
+
+  if (removed) {
+    return (
+      <section className="slab">
+        <h2>Removed. Your rock is off the leaderboard.</h2>
+      </section>
+    );
   }
 
   const standing = rank ? `Your rock is #${rank} on the leaderboard!` : "Your rock is on the leaderboard!";
@@ -75,8 +112,10 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
       <section className="slab">
         <h2>{saved ? `Saved. You're #${place} on the leaderboard!` : standing}</h2>
         <p>
-          <Link className="btn main" href={target ? `/leaderboard#${target}` : "/leaderboard"}>See it on the leaderboard</Link>
+          <Link className="btn main" href={target ? `/leaderboard#${target}` : "/leaderboard"}>See it on the leaderboard</Link>{" "}
+          {editToken && removeButton}
         </p>
+        {errors.token && <p className="error" role="alert">{errors.token}</p>}
       </section>
     );
   }
@@ -122,7 +161,8 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
         {errors.token && <p className="error" role="alert">{errors.token}</p>}
 
         <p className="actions">
-          <button type="submit" className="btn main" disabled={busy}>Save</button>
+          <button type="submit" className="btn main" disabled={busy}>Save</button>{" "}
+          {removeButton}
         </p>
         {minutes !== null && minutes > 0 && (
           <p className="hint">You have {minutes} {minutes === 1 ? "minute" : "minutes"} to add your name.</p>

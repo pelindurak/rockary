@@ -146,6 +146,23 @@ export const supabaseEntryStore: EntryStore = {
     if (row.result === "ok" && row.entry_id && row.rank) return { result: "ok", entryId: row.entry_id, rank: row.rank } satisfies EntryOutcome;
     return { result: "bad_token" } satisfies EntryOutcome;
   },
+
+  async removeRock({ ratingId, tokenHash }) {
+    // One statement checks the token and deletes; the board entry goes with the rating (on delete cascade).
+    const { data, error } = await db()
+      .from("ratings")
+      .delete()
+      .eq("id", ratingId)
+      .eq("claim_token_hash", tokenHash)
+      .gt("claim_expires_at", new Date().toISOString())
+      .select("card_path");
+    if (error) throw error;
+    const paths = ((data ?? []) as Array<{ card_path: string }>).map((row) => row.card_path);
+    if (paths.length === 0) return false;
+    const removed = await db().storage.from(CARDS_BUCKET).remove(paths);
+    if (removed.error) console.error("card not deleted:", removed.error.message);
+    return true;
+  },
 };
 
 /** The visible entries, best first (older first on a tie), at most 100. */

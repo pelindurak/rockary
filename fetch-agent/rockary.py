@@ -40,6 +40,7 @@ How the game works, in case the user asks:
 - The user sends a photo of one rock. You rate its color, shape, texture and pattern out of 10 and give an overall score.
 - Great rocks earn a medal (gold, silver, bronze). Poor ones get a bad rock verdict.
 - Rocks that score well go on the public leaderboard on the Rockary website by themselves. The user can then add 3 letters as a name and a short note about where they found it.
+- For 30 minutes after rating, the user can send the word remove to delete their rock and its photo.
 - The website shows each rock's card with its photo and scores, and the top 100 leaderboard.
 - Photos must be a real rock, in focus, with no faces. Photos on the leaderboard are public.
 For casual chat (hello, how are you, thanks), answer in character, then gently invite them to send a rock photo.
@@ -52,7 +53,17 @@ SERVER_TEXT = "Rockary: Something went wrong. Please try again."
 BAD_IMAGE_TEXT = "Rockary: Use a JPG, PNG or WebP photo."
 TOO_BIG_TEXT = "Rockary: That photo is too big. Send one under 8 MB."
 RATE_LIMIT_TEXT = "Rockary: Too many rocks for now. Try again later."
-SKIP_TEXT = "Rockary: OK, your rock goes on the board as ROK. Send another rock any time."
+SKIP_TEXT = 'Rockary: OK, your rock goes on the board as ROK. Send "remove" within 30 minutes to take it down.'
+REMOVED_TEXT = "Rockary: Done. Your rock and its photo are off the leaderboard."
+NOTHING_TO_REMOVE_TEXT = "Rockary: I have no rock to remove. You can remove one for 30 minutes after rating it."
+CLOSED_CARD_TEXT = "Rockary: That card is closed. Send a rock photo to start again."
+QUESTION_TEXT = "Where did you find your rock? 5 words max. Caveman talk welcome."
+# Words people say in a chat that must not become a public name or note by accident.
+CHAT_WORDS = frozenset(
+    "wow yes yay yep yup nah lol omg wtf why how hey who huh hmm meh ooh aww thx bro the you are can "
+    "cool nice great good thanks hello help what awesome amazing".split()
+) | {"thank you"}
+QUESTION = re.compile(r"\?\s*$|^(what|how|why|who|can you|is this|is it)\b", re.IGNORECASE)
 CARD_TEXT = "Add your name and where you found your rock."
 NAME_TEXT = "Rockary: Use exactly 3 letters."
 NAME_REMINDER = 'Your name card is still open: send 3 letters (like ROK), or "skip".'
@@ -117,6 +128,14 @@ def entry_card(hint, rank):
                             "label": "Not now",
                             "action": {
                                 "selection": {"action": "skip_entry"},
+                                "bypass_required_validation": True,
+                            },
+                        },
+                        {
+                            "type": "button",
+                            "label": "Remove my rock",
+                            "action": {
+                                "selection": {"action": "remove_entry"},
                                 "bypass_required_validation": True,
                             },
                         },
@@ -324,6 +343,8 @@ def format_result(reply):
         text += f"\n[See the leaderboard]({LEADERBOARD_URL})"
         if asks_for_name(reply):
             text += '\nTo add your name, just send 3 letters (like ROK), or "skip". If a card opens, you can fill it in instead.'
+        if reply.get("edit_token"):
+            text += '\nThe photo is public there. Send "remove" within 30 minutes to take it down.'
     return text
 
 
@@ -433,6 +454,9 @@ async def _rate(storage, sender, fetch_image, api, log=print, upload=put_upload,
             "overall": reply["overall"],
             "scores": reply["scores"],
             "rank": reply.get("rank"),
+            "rating_id": reply.get("rating_id"),
+            "edit_token": reply.get("edit_token"),
+            "expires_at": time.time() + STATE_TTL_SECONDS,
         },
     )
     if asks_for_name(reply):
@@ -524,12 +548,31 @@ async def _save_entry(storage, sender, state, initials, comment, api, from_card)
     return Reply(f"Rockary: {reply['message']} Try again.")
 
 
+async def _remove(storage, sender, rock, api):
+    """Delete the latest rock, while its edit token is still good."""
+    if not rock or not rock.get("edit_token") or time.time() >= rock.get("expires_at", 0):
+        return Reply(NOTHING_TO_REMOVE_TEXT)
+    reply = await asyncio.to_thread(
+        api, "/entry", {"action": "remove", "rating_id": rock["rating_id"], "edit_token": rock["edit_token"]}
+    )
+    if reply["status"] != "removed":
+        return Reply(f"Rockary: {reply.get('message', 'Something went wrong. Please try again.')}")
+    storage.remove(f"state:{sender}")
+    storage.remove(f"rock:{sender}")
+    return Reply(REMOVED_TEXT)
+
+
 async def _converse(storage, sender, text, state, api, llm=post_chat, log=print):
     key = f"state:{sender}"
     rock = storage.get(f"rock:{sender}")
-    if not state:
-        return Reply(await _chat(text, llm, log, rock))
     selection = _card_selection(text)
+    word = text.lower().strip(' ".!')
+    if word in ("remove", "remove my rock") or (selection or {}).get("action") == "remove_entry":
+        return await _remove(storage, sender, rock, api)
+    if not state:
+        if (selection or {}).get("action") in ("save_entry", "skip_entry"):
+            return Reply(CLOSED_CARD_TEXT)
+        return Reply(await _chat(text, llm, log, rock))
     if selection is not None:
         # The user filled in the card.
         if selection.get("action") == "skip_entry":
@@ -540,7 +583,7 @@ async def _converse(storage, sender, text, state, api, llm=post_chat, log=print)
         initials = str(selection.get("initials") or "").strip()
         comment = str(selection.get("comment") or "").strip() or state["comment_hint"]
         return await _save_entry(storage, sender, state, initials, comment, api, from_card=True)
-    if text.lower().strip(' ".!') == "skip":
+    if word == "skip":
         storage.remove(key)
         return Reply(SKIP_TEXT)
 
@@ -555,15 +598,25 @@ async def _converse(storage, sender, text, state, api, llm=post_chat, log=print)
             state["reminded"] = True
             storage.set(key, state)
             return Reply(f"{answer}\n\n{NAME_REMINDER}")
+        if word in CHAT_WORDS and state.get("confirm") != word:
+            state["confirm"] = word
+            storage.set(key, state)
+            return Reply(
+                f'Rockary: Do you want {word.upper()} as your public name? Send it again to use it, send 3 other letters, or "skip".'
+            )
         state.update(step="comment", initials=text.upper())
         storage.set(key, state)
-        question = "Where did you find your rock? 5 words max. Caveman talk welcome."
+        question = QUESTION_TEXT
         if state["comment_hint"]:
             question += f'\nSend "ok" to use: "{state["comment_hint"]}"'
         return Reply(question)
 
+    if word in CHAT_WORDS or QUESTION.search(text):
+        answer = await _chat(text, llm, log, rock)
+        return Reply(f'{answer}\n\n{QUESTION_TEXT} Or send "skip".')
+
     comment = text
-    if text.lower().strip(' ".!') == "ok" and state["comment_hint"]:
+    if word == "ok" and state["comment_hint"]:
         comment = state["comment_hint"]
     return await _save_entry(storage, sender, state, state["initials"], comment, api, from_card=False)
 

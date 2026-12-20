@@ -187,6 +187,8 @@ Request:
 { "rating_id": "uuid", "edit_token": "...", "initials": "ROK", "comment": "Rock from beach. Me find." }
 ```
 
+To remove a rock instead (while the edit token is good), send `{ "action": "remove", "rating_id": "uuid", "edit_token": "..." }`. The rating, its board entry and its card are deleted, and the reply is `{ "status": "removed" }`. Comments may not hold phone numbers (7 or more digits).
+
 Success:
 ```json
 { "status": "ok", "entry_id": "uuid", "rank": 12, "leaderboard_url": "https://<site>/leaderboard#<entry_id>" }

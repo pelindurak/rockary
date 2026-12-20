@@ -34,6 +34,13 @@ export default function LeaderboardPage() {
     document.getElementById(id)?.scrollIntoView({ block: "center" });
   }, [entries]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   const download = (entry: Entry) => downloadCard(entry.card_url, entry.overall);
 
   return (

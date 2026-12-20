@@ -42,8 +42,15 @@ export default function Home() {
     if (!file) return;
     setBusy(true);
     setReply(null);
+    let small: Blob;
     try {
-      const small = await shrinkPhotoInBrowser(file);
+      small = await shrinkPhotoInBrowser(file);
+    } catch {
+      setReply({ status: "error", message: "Could not read that photo. Try a JPG, PNG or WebP." });
+      setBusy(false);
+      return;
+    }
+    try {
       const response = await fetch("/api/rate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -53,7 +60,8 @@ export default function Home() {
       setReply(next);
       if (next.status === "ok" && next.on_board) loadTop();
     } catch {
-      setReply({ status: "error", message: "Could not read that photo. Try a JPG, PNG or WebP." });
+      // No connection, or the server answered with something that isn't ours (a gateway timeout page).
+      setReply({ status: "error", message: "Could not reach the rock judge. Please try again." });
     } finally {
       setBusy(false);
     }
@@ -72,7 +80,11 @@ export default function Home() {
           accept="image/jpeg,image/png,image/webp"
           disabled={busy}
           hidden
-          onChange={(event) => onPick(event.target.files?.[0])}
+          onChange={(event) => {
+            onPick(event.target.files?.[0]);
+            // Cleared so that picking the same photo again (a retry) fires onChange.
+            event.target.value = "";
+          }}
         />
         <button
           type="button"
@@ -85,6 +97,9 @@ export default function Home() {
           <span>Upload a rock photo</span>
         </button>
         {busy && <p role="status">Judging your rock...</p>}
+        <p className="hint">
+          A good rock goes on the public leaderboard with its photo. You can remove it for 30 minutes after rating it.
+        </p>
       </section>
       {reply?.status === "ok" && reply.card_url && (
         <section className="slab">
@@ -113,6 +128,7 @@ export default function Home() {
           expiresAt={reply.edit_expires_at ?? null}
           hint={reply.comment_hint ?? "Me find rock."}
           onSaved={loadTop}
+          onRemoved={loadTop}
         />
       )}
       {reply && reply.status !== "ok" && (

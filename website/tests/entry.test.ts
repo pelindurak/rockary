@@ -17,6 +17,12 @@ class FakeEntryStore implements EntryStore {
     this.received.push(input);
     return this.outcome;
   }
+  removals: Array<{ ratingId: string; tokenHash: string }> = [];
+  removable = true;
+  async removeRock(input: { ratingId: string; tokenHash: string }) {
+    this.removals.push(input);
+    return this.removable;
+  }
 }
 
 const blocked = new Set(["ASS"]);
@@ -121,5 +127,31 @@ describe("toBoard", () => {
     ];
     const board = toBoard(rows, (p: string) => `https://cdn/${p}`);
     expect(board.map((e) => [e.rank, e.entry_id, e.card_url])).toEqual([[1, "a", "https://cdn/a.jpg"], [2, "b", "https://cdn/b.jpg"]]);
+  });
+});
+
+describe("phone numbers", () => {
+  it("are refused however they are spaced", () => {
+    for (const v of ["call me 555 123 4567", "555-123-4567", "5,5,5,1,2,3,4"]) {
+      expect(checkComment(v)).toEqual({ ok: false, message: "No phone numbers in the note." });
+    }
+    expect(checkComment("Beach 2024, rock 12.")).toMatchObject({ ok: true });
+  });
+});
+
+describe("remove", () => {
+  const body = { action: "remove", rating_id: ID, edit_token: "tok" };
+  it("deletes with the token and needs no name or comment", async () => {
+    const store = new FakeEntryStore();
+    expect(await run(store, body)).toEqual({ status: "removed" });
+    expect(store.removals).toEqual([{ ratingId: ID, tokenHash: hashToken("tok") }]);
+  });
+  it("says so when the token is wrong, expired or missing", async () => {
+    const store = new FakeEntryStore();
+    store.removable = false;
+    const bad = { status: "invalid", field: "token", message: "Too late to remove this rock." };
+    expect(await run(store, body)).toEqual(bad);
+    expect(await run(store, { action: "remove", rating_id: ID })).toEqual(bad);
+    expect(store.received).toEqual([]);
   });
 });

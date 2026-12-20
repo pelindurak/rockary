@@ -217,7 +217,9 @@ async function boardFor(row: RatingRow, deps: Deps): Promise<BoardStanding> {
   const offer = newEditOffer();
   try {
     const board = await deps.store.boardOffer(row.id, offer.hash, offer.expiresAt);
-    return { board: board.onBoard ? board : null, edit: board.onBoard && board.tokenIssued ? offer : null };
+    // An entry pushed past the last place stays in the database, but it is no longer on the board anyone sees.
+    const listed = board.onBoard && (board.rank === null || board.rank <= BOARD_SIZE);
+    return { board: listed ? board : null, edit: listed && board.tokenIssued ? offer : null };
   } catch (error) {
     deps.log?.(`board offer failed: ${error instanceof Error ? error.message : String(error)}`);
     return { board: null, edit: null };

@@ -17,7 +17,9 @@ export const ENTRY_MESSAGES = {
   comment_long: "5 words and 50 characters max.",
   comment_chars: "Letters and numbers only.",
   comment_rude: "Pick different words.",
+  comment_phone: "No phone numbers in the note.",
   token_bad: "Too late to add your name. Rate your rock again.",
+  remove_bad: "Too late to remove this rock.",
 } as const;
 
 export type EntryOutcome = { result: "ok"; entryId: string; rank: number } | { result: "bad_token" };
@@ -26,6 +28,8 @@ export interface EntryStore {
   allow(bucket: string, max: number): Promise<boolean>;
   /** Checks the edit token and sets the name and comment, in one database step (see update_entry in schema.sql). */
   updateEntry(input: { ratingId: string; tokenHash: string; initials: string; comment: string }): Promise<EntryOutcome>;
+  /** Deletes the rating, its board entry and its card if the edit token is right and not expired. */
+  removeRock(input: { ratingId: string; tokenHash: string }): Promise<boolean>;
 }
 
 export interface EntryDeps {
@@ -45,6 +49,7 @@ export interface EntryRequest {
 
 export type EntryResponse =
   | { status: "ok"; entry_id: string; rank: number; leaderboard_url: string }
+  | { status: "removed" }
   | { status: "invalid"; field: EntryField; message: string }
   | { status: "error"; error_code: "rate_limited" | "server"; message: string };
 
@@ -53,6 +58,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMENT_CHARS = /^[A-Za-z0-9 .,!?'-]+$/;
 // "rock.com", "www...", "http..." all count as a link, even though letters and dots alone would pass.
 const LOOKS_LIKE_LINK = /(https?|www)|[a-z0-9]\.[a-z]{2,}/i;
+// Seven or more digits, however they are spaced or punctuated.
+const LOOKS_LIKE_PHONE = /(?:\d[ .,!?'-]*){7,}/;
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -74,11 +81,25 @@ export function checkComment(value: unknown): { ok: true; value: string } | { ok
     return { ok: false, message: ENTRY_MESSAGES.comment_long };
   }
   if (!COMMENT_CHARS.test(text) || LOOKS_LIKE_LINK.test(text)) return { ok: false, message: ENTRY_MESSAGES.comment_chars };
+  if (LOOKS_LIKE_PHONE.test(text)) return { ok: false, message: ENTRY_MESSAGES.comment_phone };
   return { ok: true, value: text };
+}
+
+async function removeEntry(b: Record<string, unknown>, clientKey: string, deps: EntryDeps): Promise<EntryResponse> {
+  const ratingId = typeof b.rating_id === "string" ? b.rating_id : "";
+  const token = typeof b.edit_token === "string" ? b.edit_token : "";
+  if (!UUID.test(ratingId) || !token || token.length > 200) return invalid("token", ENTRY_MESSAGES.remove_bad);
+  if (!(await deps.store.allow(`remove:${clientKey}`, ENTRY_LIMIT_PER_HOUR))) {
+    return { status: "error", error_code: "rate_limited", message: "Too many tries for now. Try again later." };
+  }
+  const removed = await deps.store.removeRock({ ratingId: ratingId.toLowerCase(), tokenHash: hashToken(token) });
+  return removed ? { status: "removed" } : invalid("token", ENTRY_MESSAGES.remove_bad);
 }
 
 export async function updateEntry(req: EntryRequest, deps: EntryDeps): Promise<EntryResponse> {
   const b = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+
+  if (b.action === "remove") return removeEntry(b, req.clientKey, deps);
 
   const initials = checkInitials(b.initials, deps.blocked);
   if (!initials.ok) return invalid("initials", initials.message);

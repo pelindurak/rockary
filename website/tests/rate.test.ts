@@ -131,6 +131,11 @@ describe("rate", () => {
     expect(r).toMatchObject({ status: "ok", on_board: false, rank: null, entry_id: null, edit_token: null });
   });
 
+  it("does not call a rock past 100th place listed", async () => {
+    store.board = { onBoard: true, entryId: "e1", rank: 101, tokenIssued: true };
+    const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());
+    expect(r).toMatchObject({ on_board: false, rank: null, edit_token: null });
+  });
   it("sends no edit token once the entry has a real name", async () => {
     store.board = { onBoard: true, entryId: "e1", rank: 3, tokenIssued: false };
     const r = await rate({ body: await body(), source: "web", clientKey: "ip" }, deps());

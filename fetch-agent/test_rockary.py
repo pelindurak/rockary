@@ -253,7 +253,7 @@ class RockaryTest(unittest.TestCase):
         self.assertTrue(inputs["initials"]["required"])
         self.assertEqual(inputs["comment"]["placeholder"], RATED["comment_hint"])
         buttons = [b for g in card["children"] if g["type"] == "group" for b in g["children"]]
-        self.assertEqual([b["action"]["selection"]["action"] for b in buttons], ["save_entry", "skip_entry"])
+        self.assertEqual([b["action"]["selection"]["action"] for b in buttons], ["save_entry", "skip_entry", "remove_entry"])
         self.assertTrue(buttons[1]["action"]["bypass_required_validation"])
         json.dumps(card)  # the card is sent as a JSON string
 
@@ -354,6 +354,34 @@ class RockaryTest(unittest.TestCase):
         self.say(photo=JPEG)
         self.assertEqual(self.say(json.dumps({"action": "skip_entry"})), rockary.SKIP_TEXT)
         self.assertIsNone(self.step())
+
+    def test_a_chat_word_is_not_taken_as_the_name_at_once(self):
+        self.say(photo=JPEG)
+        self.assertIn("Do you want WOW", self.say("wow"))
+        self.assertEqual(self.step(), "name")
+        self.assertIn('Send "ok" to use', self.say("wow"))
+
+    def test_a_question_is_not_saved_as_the_note(self):
+        self.say(photo=JPEG)
+        self.say("rok")
+        calls = len(self.api.calls)
+        for text in ("what is this?", "thanks"):
+            self.assertIn(rockary.QUESTION_TEXT, self.say(text))
+        self.assertEqual(len(self.api.calls), calls)
+        self.assertEqual(self.step(), "comment")
+
+    def test_remove_deletes_the_latest_rock_once(self):
+        self.say(photo=JPEG)
+        self.say(json.dumps({"action": "skip_entry"}))
+        self.api.claim = {"status": "removed"}
+        self.assertEqual(self.say("remove"), rockary.REMOVED_TEXT)
+        self.assertEqual(self.api.calls[-1][1]["action"], "remove")
+        self.assertEqual(self.say("remove"), rockary.NOTHING_TO_REMOVE_TEXT)
+
+    def test_a_closed_card_says_so(self):
+        self.say(photo=JPEG)
+        self.say("skip")
+        self.assertEqual(self.say(json.dumps({"action": "save_entry", "initials": "ABC"})), rockary.CLOSED_CARD_TEXT)
 
     def test_name_then_ok_claims_with_hint(self):
         self.say(photo=JPEG)
