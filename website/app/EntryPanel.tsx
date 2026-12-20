@@ -95,13 +95,7 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
     </button>
   );
 
-  if (removed) {
-    return (
-      <section className="slab">
-        <h2>Removed. Your rock is off the leaderboard.</h2>
-      </section>
-    );
-  }
+  if (removed) return null;
 
   const standing = rank ? `Your rock is #${rank} on the leaderboard!` : "Your rock is on the leaderboard!";
 
