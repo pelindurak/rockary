@@ -24,8 +24,10 @@ const RATING_COLUMNS =
 
 export const supabaseStore: Store = {
   async allow(bucket, max) {
-    // One database call: counts the last hour, records the hit if allowed (see rate_allow in schema.sql).
-    const { data, error } = await db().rpc("rate_allow", { p_bucket: bucket, p_max: max });
+    // Limits are per clock minute: the minute is part of the bucket name, so each minute starts from zero.
+    // One database call counts and records the hit (see rate_allow in schema.sql).
+    const minute = Math.floor(Date.now() / 60_000);
+    const { data, error } = await db().rpc("rate_allow", { p_bucket: `${bucket}:${minute}`, p_max: max });
     if (error) throw error;
     return data === true;
   },
@@ -34,6 +36,17 @@ export const supabaseStore: Store = {
     const { data, error } = await db().from("ratings").select(RATING_COLUMNS).eq("image_hash", imageHash).maybeSingle();
     if (error) throw error;
     return (data as RatingRow | null) ?? null;
+  },
+
+  async listHashes() {
+    // Supabase returns at most 1000 rows a request.
+    const hashes: string[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db().from("ratings").select("image_hash").order("id").range(from, from + 999);
+      if (error) throw error;
+      hashes.push(...(data ?? []).map((row) => row.image_hash as string));
+      if (!data || data.length < 1000) return hashes;
+    }
   },
 
   async insertRating(row) {

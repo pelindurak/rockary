@@ -98,7 +98,18 @@ describe("updateEntry", () => {
     expect(await run(store, good)).toEqual({ status: "invalid", field: "token", message: "Too late to add your name. Rate your rock again." });
   });
 
-  it("limits name changes per hour, and a typo that fails the checks does not use one up", async () => {
+  it("gives the agent the same limit as its ratings, not a single visitor's", async () => {
+    const asked: Array<[string, number]> = [];
+    const store = new FakeEntryStore();
+    store.allow = (async (bucket: string, max: number) => (asked.push([bucket, max]), true)) as typeof store.allow;
+    await updateEntry(
+      { body: { action: "remove", rating_id: "00000000-0000-0000-0000-000000000000", edit_token: "t" }, clientKey: "ip", agent: true },
+      { store, blocked, siteUrl: "https://rockary.test" },
+    );
+    expect(asked).toEqual([["remove:agent", 300]]);
+  });
+
+  it("limits name changes per minute, and a typo that fails the checks does not use one up", async () => {
     const store = new FakeEntryStore();
     store.limit = 1;
     await run(store, { ...good, initials: "X" });

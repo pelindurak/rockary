@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { makeCompositeCard } from "./card";
 import { EDIT_MINUTES, hashToken } from "./entry";
 import { fetchPhoto } from "./fetch-photo";
+import { findMatch, fingerprint } from "./fingerprint";
 import { JudgeTimeout, type RockBox, type Verdict } from "./judge";
 import { ERROR_MESSAGES, REJECT_MESSAGES, type ErrorCode, type RejectCode } from "./messages";
 import { score, type Medal, type Scores } from "./scoring";
@@ -23,8 +24,8 @@ export const AI_JPEG_QUALITY = 80;
 /** Every photo is shrunk to about this size before anything else touches it. */
 export const PHOTO_MAX_BYTES = 800 * 1024;
 export const JUDGE_TIMEOUT_MS = 10_000;
-export const WEB_LIMIT_PER_HOUR = 10;
-export const AGENT_LIMIT_PER_HOUR = 300;
+export const WEB_LIMIT_PER_MINUTE = 10;
+export const AGENT_LIMIT_PER_MINUTE = 300;
 
 export type Source = "web" | "asi1";
 
@@ -106,6 +107,8 @@ export interface Store {
   /** Records a hit and returns false if the bucket already had `max` hits in the last hour. */
   allow(bucket: string, max: number): Promise<boolean>;
   findRating(imageHash: string): Promise<RatingRow | null>;
+  /** The image_hash of every rating, to look for a copy of the same photo. */
+  listHashes(): Promise<string[]>;
   /** Inserts the row. If the hash already exists (a race), returns the existing row instead. */
   insertRating(row: RatingRow): Promise<RatingRow>;
   uploadCard(path: string, png: Buffer): Promise<void>;
@@ -253,7 +256,7 @@ export type UploadReply =
 export async function requestUpload(store: Store): Promise<UploadReply> {
   const id = randomUUID();
   // Two network calls that don't need each other, so run them together. If the limit says no, the link is just dropped.
-  const [allowed, slot] = await Promise.all([store.allow("agent-upload", AGENT_LIMIT_PER_HOUR), store.createUpload(id)]);
+  const [allowed, slot] = await Promise.all([store.allow("agent-upload", AGENT_LIMIT_PER_MINUTE), store.createUpload(id)]);
   if (!allowed) return errorReply("rate_limited") as UploadReply;
   return { status: "ok", image_path: id, upload_url: slot.url };
 }
@@ -323,7 +326,7 @@ async function rateTimed(
 
   // The rate-limit check is a network call and the shrink is CPU work, so run them together.
   const bucket = req.source === "asi1" ? "agent" : `web:${req.clientKey}`;
-  const limit = req.source === "asi1" ? AGENT_LIMIT_PER_HOUR : WEB_LIMIT_PER_HOUR;
+  const limit = req.source === "asi1" ? AGENT_LIMIT_PER_MINUTE : WEB_LIMIT_PER_MINUTE;
   const [allowed, upright] = await Promise.all([
     deps.store.allow(bucket, limit),
     // Shrink once, upright; the hash and the card use this copy, the AI a smaller one.
@@ -335,8 +338,12 @@ async function rateTimed(
 
   // 1. Same photo, same result. Hashing the shrunk copy also matches a photo that was
   // re-saved or had its metadata stripped, since shrinking drops all metadata.
-  const imageHash = createHash("sha256").update(upright).digest("hex");
-  const existing = await deps.store.findRating(imageHash);
+  // The visual fingerprint also matches a copy whose bytes differ (website and ASI:One each send their own).
+  const sha = createHash("sha256").update(upright).digest("hex");
+  const [print, hashes] = await Promise.all([fingerprint(upright), deps.store.listHashes()]);
+  const imageHash = `${sha}:${print}`;
+  const match = findMatch(imageHash, hashes);
+  const existing = match ? await deps.store.findRating(match) : null;
   t.mark("lookup");
   if (existing) return okReply(existing, deps, await boardFor(existing, deps));
 

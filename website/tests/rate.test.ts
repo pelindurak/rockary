@@ -37,6 +37,9 @@ class FakeStore implements Store {
   async findRating(hash: string) {
     return this.rows.get(hash) ?? null;
   }
+  async listHashes() {
+    return [...this.rows.keys()];
+  }
   async insertRating(row: RatingRow) {
     this.rows.set(row.image_hash, row);
     return row;
@@ -234,7 +237,7 @@ describe("rate", () => {
     expect(r).toMatchObject({ status: "error", error_code: "timeout" });
   });
 
-  it("limits the web to 10 per hour per client, separately from the agent", async () => {
+  it("limits the web to 10 per minute per client, separately from the agent", async () => {
     const b = await body();
     for (let i = 0; i < 10; i++) await rate({ body: b, source: "web", clientKey: "ip" }, deps());
     expect(await rate({ body: b, source: "web", clientKey: "ip" }, deps())).toMatchObject({ error_code: "rate_limited" });

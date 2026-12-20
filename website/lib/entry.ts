@@ -2,7 +2,9 @@
 // All I/O comes in through `deps`, so it can be tested.
 import { createHash } from "node:crypto";
 
-export const ENTRY_LIMIT_PER_HOUR = 5;
+export const ENTRY_LIMIT_PER_MINUTE = 5;
+/** Same as AGENT_LIMIT_PER_MINUTE in rate.ts (not imported: that would pull the whole rating code into /api/entry). */
+export const AGENT_ENTRY_LIMIT_PER_MINUTE = 300;
 /** How long the owner can set the name and comment after a rating. */
 export const EDIT_MINUTES = 30;
 export const COMMENT_MAX_WORDS = 5;
@@ -43,8 +45,10 @@ export interface EntryDeps {
 
 export interface EntryRequest {
   body: unknown;
-  /** Rate-limit bucket, a hash of the caller's IP. */
+  /** Rate-limit bucket, a hash of the caller's IP. Ignored for the agent. */
   clientKey: string;
+  /** All ASI:One users arrive through the agent, so it gets the same limit as its ratings. */
+  agent?: boolean;
 }
 
 export type EntryResponse =
@@ -85,11 +89,16 @@ export function checkComment(value: unknown): { ok: true; value: string } | { ok
   return { ok: true, value: text };
 }
 
-async function removeEntry(b: Record<string, unknown>, clientKey: string, deps: EntryDeps): Promise<EntryResponse> {
+/** The rate-limit bucket and its size for a name change or a removal. */
+function limitFor(req: EntryRequest, kind: "entry" | "remove"): [string, number] {
+  return req.agent ? [`${kind}:agent`, AGENT_ENTRY_LIMIT_PER_MINUTE] : [`${kind}:${req.clientKey}`, ENTRY_LIMIT_PER_MINUTE];
+}
+
+async function removeEntry(b: Record<string, unknown>, req: EntryRequest, deps: EntryDeps): Promise<EntryResponse> {
   const ratingId = typeof b.rating_id === "string" ? b.rating_id : "";
   const token = typeof b.edit_token === "string" ? b.edit_token : "";
   if (!UUID.test(ratingId) || !token || token.length > 200) return invalid("token", ENTRY_MESSAGES.remove_bad);
-  if (!(await deps.store.allow(`remove:${clientKey}`, ENTRY_LIMIT_PER_HOUR))) {
+  if (!(await deps.store.allow(...limitFor(req, "remove")))) {
     return { status: "error", error_code: "rate_limited", message: "Too many tries for now. Try again later." };
   }
   const removed = await deps.store.removeRock({ ratingId: ratingId.toLowerCase(), tokenHash: hashToken(token) });
@@ -99,7 +108,7 @@ async function removeEntry(b: Record<string, unknown>, clientKey: string, deps: 
 export async function updateEntry(req: EntryRequest, deps: EntryDeps): Promise<EntryResponse> {
   const b = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
 
-  if (b.action === "remove") return removeEntry(b, req.clientKey, deps);
+  if (b.action === "remove") return removeEntry(b, req, deps);
 
   const initials = checkInitials(b.initials, deps.blocked);
   if (!initials.ok) return invalid("initials", initials.message);
@@ -110,7 +119,7 @@ export async function updateEntry(req: EntryRequest, deps: EntryDeps): Promise<E
   if (!UUID.test(ratingId) || !token || token.length > 200) return invalid("token", ENTRY_MESSAGES.token_bad);
 
   // Only attempts that passed the checks above count toward the limit, so fixing a typo is free.
-  if (!(await deps.store.allow(`entry:${req.clientKey}`, ENTRY_LIMIT_PER_HOUR))) {
+  if (!(await deps.store.allow(...limitFor(req, "entry")))) {
     return { status: "error", error_code: "rate_limited", message: "Too many rocks for now. Try again later." };
   }
 

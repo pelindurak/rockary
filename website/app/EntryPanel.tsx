@@ -47,7 +47,8 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
         body: JSON.stringify({
           rating_id: ratingId,
           edit_token: editToken,
-          initials: name,
+          // No name typed means ROK.
+          initials: name || "ROK",
           // An empty box means "use the hint".
           comment: comment.trim() || hint,
         }),
@@ -131,7 +132,7 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
           className="text name-input"
           type="text"
           value={name}
-          placeholder="ABC"
+          placeholder="ROK"
           maxLength={3}
           inputMode="text"
           autoComplete="off"
@@ -140,7 +141,7 @@ export default function EntryPanel({ ratingId, editToken, entryId, rank, expires
           aria-labelledby="name-label"
           onChange={(e) => setName(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 3))}
         />
-        <div className="hint">3 letters, A to Z.</div>
+        <div className="hint">3 letters, A to Z. Left empty, you are ROK.</div>
         {errors.initials && <p className="error" role="alert">{errors.initials}</p>}
 
         <label className="field-label" htmlFor="where">Where did you find it?</label>

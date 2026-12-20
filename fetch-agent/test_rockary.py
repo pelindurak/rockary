@@ -250,10 +250,10 @@ class RockaryTest(unittest.TestCase):
         card = self.say(photo=JPEG).card["root"]
         inputs = {c["name"]: c for c in card["children"] if c["type"] == "input"}
         self.assertEqual(set(inputs), {"initials", "comment"})
-        self.assertTrue(inputs["initials"]["required"])
+        self.assertNotIn("required", inputs["initials"])
         self.assertEqual(inputs["comment"]["placeholder"], RATED["comment_hint"])
         buttons = [b for g in card["children"] if g["type"] == "group" for b in g["children"]]
-        self.assertEqual([b["action"]["selection"]["action"] for b in buttons], ["save_entry", "skip_entry", "remove_entry"])
+        self.assertEqual([b["action"]["selection"]["action"] for b in buttons], ["save_entry", "remove_entry"])
         self.assertTrue(buttons[1]["action"]["bypass_required_validation"])
         json.dumps(card)  # the card is sent as a JSON string
 
@@ -412,6 +412,11 @@ class RockaryTest(unittest.TestCase):
         reply = self.say("delete my rock")
         self.assertEqual(reply, rockary.NOTHING_TO_REMOVE_TEXT)
         self.assertIsNone(reply.card)
+
+    def test_saving_the_card_without_a_name_uses_rok(self):
+        self.say(photo=JPEG)
+        self.say('{"action": "save_entry", "initials": "", "comment": ""}')
+        self.assertEqual(self.api.calls[-1][1]["initials"], "ROK")
 
     def test_remove_deletes_the_latest_rock_once(self):
         self.say(photo=JPEG)

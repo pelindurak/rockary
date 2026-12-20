@@ -18,7 +18,7 @@ import urllib.request
 
 STATE_TTL_SECONDS = 30 * 60
 RATE_LIMIT = 10
-RATE_WINDOW_SECONDS = 3600
+RATE_WINDOW_SECONDS = 60
 # Vercel rejects request bodies over ~4.5 MB. Base64 adds a third, so photos up to 3.2 MB go inside
 # the /rate request. Bigger ones are uploaded straight to Supabase storage, up to the API's 8 MB limit.
 INLINE_MAX_BYTES = 3200 * 1024
@@ -112,8 +112,8 @@ def entry_card(hint, rank):
                     "name": "initials",
                     "kind": "text",
                     "label": "Your name (3 letters)",
-                    "required": True,
                     "placeholder": "ROK",
+                    "description": "Left empty, you are ROK.",
                 },
                 {
                     "type": "input",
@@ -133,14 +133,6 @@ def entry_card(hint, rank):
                             "label": "Save",
                             "primary": True,
                             "action": {"selection": {"action": "save_entry"}},
-                        },
-                        {
-                            "type": "button",
-                            "label": "Not now",
-                            "action": {
-                                "selection": {"action": "skip_entry"},
-                                "bypass_required_validation": True,
-                            },
                         },
                         {
                             "type": "button",
@@ -655,7 +647,7 @@ async def _answer(storage, sender, text, state, api, llm, log):
             return Reply(SKIP_TEXT)
         if selection.get("action") != "save_entry":
             return Reply(await _chat(text, llm, log, rock))
-        initials = str(selection.get("initials") or "").strip()
+        initials = str(selection.get("initials") or "").strip() or "ROK"
         comment = str(selection.get("comment") or "").strip() or state["comment_hint"]
         return await _save_entry(storage, sender, state, initials, comment, api, from_card=True)
     if word == "skip":

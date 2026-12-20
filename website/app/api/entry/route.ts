@@ -1,6 +1,7 @@
 // POST /api/entry: shared spec section 6. Sets the name and comment of a rock that is already on the leaderboard.
 import { createHash } from "node:crypto";
 import blocked from "@/assets/blocked-initials.json";
+import { isAgent } from "@/lib/agent-auth";
 import { updateEntry, type EntryResponse } from "@/lib/entry";
 import { isRudeComment } from "@/lib/comment-check";
 import { supabaseEntryStore } from "@/lib/supabase-store";
@@ -35,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     return reply(
       await updateEntry(
-        { body, clientKey: clientKey(request) },
+        { body, clientKey: clientKey(request), agent: isAgent(request) },
         { store: supabaseEntryStore, blocked: blockedSet, siteUrl: siteUrl(request), isRude: isRudeComment, log: console.log },
       ),
     );

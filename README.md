@@ -100,8 +100,8 @@ The website's Rating API does all the rating. The agent only calls it, so both p
 ## What happens during a rating
 
 1. The photo arrives from the website or the agent (up to 8 MB). The website shrinks it in the browser first.
-2. The API checks the hourly rate limit and shrinks the photo.
-3. A photo that was rated before gets the same result, with no new AI call.
+2. The API checks the per-minute rate limit and shrinks the photo.
+3. A photo that was rated before gets the same result, with no new AI call. The server recognises it by an exact match of its shrunk copy, or else by a visual fingerprint, so a re-saved or resized copy also matches.
 4. The AI judge scores a smaller copy of the photo, or rejects it.
 5. The server computes the score and medal, then draws the card.
 6. The card and rating are saved, and the rock is added to the board if it makes the top 100.
@@ -114,7 +114,7 @@ A daily job deletes ratings older than 7 days that never joined the leaderboard,
 
 | Route | What it does | Who can call it |
 |---|---|---|
-| `POST /api/rate` | Rates a photo | Anyone (10 per hour per IP); the agent with its key (300 per hour) |
+| `POST /api/rate` | Rates a photo | Anyone (10 per minute per IP); the agent with its key (300 per minute) |
 | `GET /api/leaderboard` | Lists the board | Anyone |
 | `POST /api/entry` | Sets a name and comment, or removes a rock | Holder of the edit token from the rating |
 | `POST /api/upload-url` | Gives a one-time upload link for a photo | Agent only |
