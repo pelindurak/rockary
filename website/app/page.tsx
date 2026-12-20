@@ -90,7 +90,7 @@ export default function Home() {
 
   return (
     <main className="app">
-      {!pending && (
+      {!pending && !(busy && preview) && (
       <section className="slab center">
         <h1 className="logo">
           <img src="/images/logo.png" alt="Rockary" width={1600} height={420} />
