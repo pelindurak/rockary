@@ -178,6 +178,13 @@ export default function DemoPlayer() {
       </div>
 
       <div className="col">
+      {step < 0 && (
+        // Keeps the right column filled before the first play; hidden on narrow screens, where the demo stacks below.
+        <section className="slab center demo-idle">
+          <h2>The demo plays here</h2>
+          <p>Press &quot;Play the demo&quot; and watch a rock get rated.</p>
+        </section>
+      )}
       {mode === "web" ? (
         <>
           {step >= 0 && (
