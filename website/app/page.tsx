@@ -90,6 +90,19 @@ export default function Home() {
 
   return (
     <main className="app cols">
+      {/* Always rendered: "Try again" must work while the upload box is hidden. */}
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        disabled={busy}
+        hidden
+        onChange={(event) => {
+          onPick(event.target.files?.[0]);
+          // Cleared so that picking the same photo again (a retry) fires onChange.
+          event.target.value = "";
+        }}
+      />
       <div className="col">
       {!pending && !(busy && preview) && (
       <section className="slab center">
@@ -97,18 +110,6 @@ export default function Home() {
           <img src="/images/logo.png" alt="Rockary" width={1600} height={420} />
         </h1>
         <p>Rate your rock. Earn a medal. Make the top 100.</p>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          disabled={busy}
-          hidden
-          onChange={(event) => {
-            onPick(event.target.files?.[0]);
-            // Cleared so that picking the same photo again (a retry) fires onChange.
-            event.target.value = "";
-          }}
-        />
         <button
           type="button"
           className="hand"
