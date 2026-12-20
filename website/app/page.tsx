@@ -29,6 +29,8 @@ export default function Home() {
   const [reply, setReply] = useState<RateReply | null>(null);
   /** The owner deleted this rock, so its card and photo must not stay on screen. */
   const [removed, setRemoved] = useState(false);
+  /** The owner saved the name and comment, so the rock is finished. */
+  const [saved, setSaved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [top, setTop] = useState<Entry[] | null>(null);
   const [topFailed, setTopFailed] = useState(false);
@@ -53,6 +55,7 @@ export default function Home() {
     setBusy(true);
     setReply(null);
     setRemoved(false);
+    setSaved(false);
     setPreview("");
     let small: Blob;
     try {
@@ -80,8 +83,14 @@ export default function Home() {
     }
   }
 
+  // A rock waiting to be saved or removed takes the place of the upload box.
+  const pending =
+    reply?.status === "ok" &&
+    (reply.medal === "bad_rock" || (reply.on_board && !!reply.edit_token && !saved && !removed));
+
   return (
     <main className="app">
+      {!pending && (
       <section className="slab center">
         <h1 className="logo">
           <img src="/images/logo.png" alt="Rockary" width={1600} height={420} />
@@ -113,6 +122,7 @@ export default function Home() {
           A good rock goes on the public leaderboard with its photo. You can remove it for 30 minutes after rating it.
         </p>
       </section>
+      )}
       {busy && preview && (
         <section className="slab center" ref={reveal}>
           <div className="judging">
@@ -130,20 +140,17 @@ export default function Home() {
               {reply.overall}
               <small> / 10</small>
             </div>
-            {reply.medal !== "bad_rock" && (
-              <div className={`medal-name medal-${reply.medal}`}>{MEDAL_NAMES[reply.medal ?? ""] ?? reply.medal}</div>
-            )}
-          </div>
-          {reply.medal === "bad_rock" && (
-            <div className="center">
-              <button type="button" className="btn main wide" onClick={pickPhoto}>Bad rock</button>
-              <p className="hint">Try another rock.</p>
+            <div className={`medal-name medal-${reply.medal}`}>
+              {reply.medal === "bad_rock" ? "Bad rock" : (MEDAL_NAMES[reply.medal ?? ""] ?? reply.medal)}
             </div>
-          )}
+          </div>
           <p className="after-rows">
             <button type="button" className="btn main" onClick={() => downloadCard(reply.card_url!, reply.overall ?? 0)}>
               Download image
             </button>
+            {reply.medal === "bad_rock" && (
+              <>{" "}<button type="button" className="btn main" onClick={pickPhoto}>Try again</button></>
+            )}
           </p>
         </section>
       )}
@@ -156,7 +163,10 @@ export default function Home() {
           rank={reply.rank ?? null}
           expiresAt={reply.edit_expires_at ?? null}
           hint={reply.comment_hint ?? "Me find rock."}
-          onSaved={loadTop}
+          onSaved={() => {
+            setSaved(true);
+            loadTop();
+          }}
           onRemoved={() => {
             setRemoved(true);
             loadTop();
