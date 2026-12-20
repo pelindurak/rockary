@@ -2,36 +2,59 @@
 
 Public build history (may be summarized for Wrapped). Log every deployed version that real users can try. Keep entries factual and concise. Never include raw PII, external links from peer feedback, or private sponsor tech bugs (Linq, Fetch.ai/Agentverse/ASI:One, Nebius Token Factory, Shelled AI bugs go only in private `sponsor_feedback`).
 
-## v1 (2026-12-18) - live, final checks pending
+**How this log was rebuilt (21 Dec):** Every "What shipped" line below comes from commit messages in `git log`, grouped by day. "Signals" come only from the Merry Shipmas data. Verification notes say what git can show; test results and live checks are not recorded in git, so they are not claimed here. Merry Shipmas shows 4 shipped versions. Its per-version history cannot be read through the MCP, so the entries below are not mapped to its version numbers. The names v2, v3 and v4 are used where a commit message uses them. Git has a `v1` tag on commit `08dfb60` (19 Dec, the demo page).
 
-- **Working public URL:** Rating API and site: https://rockary.vercel.app (home page returns HTTP 200; `/api/rate` is POST-only). Saved as the project's public link on Merry Shipmas on 18 Dec. Agentverse profile: https://agentverse.ai/agents/details/agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u/profile
-- **What shipped:** The first end-to-end slice, built over 17-18 Dec: an agent that takes a rock photo and calls the Rating API; the Rating API (`POST /api/rate`) with scoring, an AI judge, a name blocklist, card generation and Supabase storage (four tables plus a public `cards` bucket); five medal graphics (bad rock, bronze, silver, gold, diamond). Deployed on Vercel and Supabase, with the agent running on Agentverse (revision 7). The site shrinks every photo to about 800 KB before judging. The agent politely declines photos over about 3.2 MB. Only great rocks earn a medal.
-- **User or peer signal:** In the builder's own test, a 2.4 MB photo got a score and card, and a 4.5 MB photo got the polite "too big" message. Known gap: photos between about 3.2 MB and 5 MB (common for phone cameras) are turned away; a direct-upload path would fix it (closed in v2).
-- **Verification:** Website tests pass (21 tests plus type check, re-run 18 Dec). The agent's tests (17) were reported passing in the deploy session; not re-run here. Home page checked live (HTTP 200). Full incognito 30-second test on the public ASI:One link: not run yet.
-- **Telemetry check:** Server-side hashed pings from the agent are sending; the Merry Shipmas dashboard counts 4 outside users on 18 Dec. The "Connected · live" badge on `/ms/build` has not been checked by me. The site also loads the counter script, so web visitors count once the public link is saved (done 18 Dec); the agent pings only for chat messages, so nobody is counted twice.
-- **Journey note (optional, for Wrapped):** Deciding early that the website's Rating API does all the rating and the agent only calls it kept the two halves of the team from blocking each other.
+**Public URL:** https://rockary.vercel.app (Rating API and site). Agentverse profile: https://agentverse.ai/agents/details/agent1qd5q9qvcuyuv7fep9a2dqwugkfhun2zra52ezx4emhn8xqt9jd9rudygy5u/profile
 
-## v2 (2026-12-18) - live
+## Real signals (from Merry Shipmas, 21 Dec)
 
-- **Working public URL:** https://rockary.vercel.app
-- **What shipped:** Photos of 3.2 to 8 MB are now accepted: the agent sends them straight to private storage and the API rates them from there, deleting the upload as soon as it is read. The website shrinks photos in the browser to about 800 KB before sending. The duplicate check hashes the shrunk photo, so a re-saved copy of a rated photo is a repeat. Faster and cheaper: the AI sees a smaller 1024 px copy with a capped reply, the card is a JPEG instead of a PNG (about 105 KB against about 1.7 MB in a test), the rate-limit check is one database call that runs while the photo shrinks, the card upload and the row save run together, and each rating logs its step timings. Last, the agent now hands the server the photo's web link instead of sending the photo itself: the server downloads it directly, but only from a short list of trusted hosts (https only, no redirects, 8 MB cap), and the agent falls back to the older upload path for any other link. A daily cleanup job now deletes ratings and their cards after 7 days if the rock never joined the leaderboard (a rating on the board is never deleted), and clears leftover temporary uploads, so storage does not grow forever. The agent also answers casual text in a short stone-collector voice (the same AI as the judge; photos work as before), and the coin size tip was removed from the agent and website copy.
-- **User or peer signal:** The builder's own test: a 4.5 MB phone-size photo got "too big" instead of a rating. Speed and cost came from a code review of the rating path and the builder's live timings, not from outside-user feedback.
-- **Verification:** Website tests (63) and type check pass; agent tests (27, plus 6 for the chat handler) pass. The two SQL functions (rate limit and cleanup) were also run in a real Postgres test. On 18 Dec the builder sent 4.3 to 4.6 MB photos through the live agent after merging to `main`. Before the link path, the agent's whole job for a big photo took 6.5 to 10 s (about 8.6 s in the steps alone: download, upload link, upload, rating). With the link path, one new 4.4 MB photo was rated in 4.5 s and the agent's whole job took 6.3 s (a repeat photo took 3.0 s). That is one fresh photo, not an average. The cleanup job is live and scheduled daily; a manual run returned zero deletions, as expected, because nothing is 7 days old yet, so deleting real data has not been seen live. The time seen in the chat app was about 13 to 14 s on an earlier test and was not re-timed after the link path. Deployed on 18 Dec (agent revision 14) but not yet seen working in a live chat: the casual-text reply. Not run yet: the incognito 30-second test on the public link, and a photo in the 3.2 to 8 MB range from a phone camera.
-- **Journey note (optional, for Wrapped):** Logging how long each step took turned a guess about the slow part (a region mismatch) into a clear answer, and the guess was wrong.
+- **Numbers:** 8 real users, 5 testers, 4 shipped versions. Feedback: 2 given, 4 received, 3 changes logged (the 2/2/1 loop is complete).
+- **Tester note about the demo page:** Two of three testers did not see the "Upload to website" button on the demo page, so they could not try the flow themselves. The builder relabeled it "Upload your own rock". Git: `e96051f` (20 Dec) adds "Upload your own rock" buttons to the demo page.
+- **One reviewer's note (paraphrased):** The embedded demo panel was blank at first, and the demo was clear once opened in its own tab. They liked the cave-painting style and the simulated ASI:One chat. They suggested a loading hint for a slow embed and a sample rock photo for people without one. Git shows no commit for either suggestion yet.
+- **Builder's lesson:** People review websites faster than expected.
 
-## v3 (2026-12-19) - live, live checks pending
+## 17 Dec - planning, medals, agent README
 
-- **Working public URL:** https://rockary.vercel.app (website deployed to production and agent re-uploaded on 19 Dec, agent revision 17)
-- **What shipped (in the code):** The website has a cave-wall look: sandstone wall with cave paintings, flickering campfire light, painted panels and a red hand-stencil upload button. Rockary's own wording and behavior are unchanged. The global leaderboard is built, with no separate joining step: a rock that is not a bad rock and makes the top 100 is put on the board the moment it is rated, whether it came from the website or from ASI:One, and both appear side by side. A new entry shows `???` and the AI's caveman hint until its owner sets a 3-letter name and a short comment (checked against the name blocklist and an AI rude-comment check). On the website that is a name picker and comment box under the result; in ASI:One the agent sends an interactive card (a form) after the result, and keeps a plain-text fallback. The home page shows the top 10, with a "See the top 100" button under it, and `/leaderboard` lists the top 100 with the full card and a download button on tap. Adding to the board happens in one database step, so two ratings can't take the same spot. Ratings made before this change are put on the board by a one-time backfill.
-- **User or peer signal:** The builder asked for it: the board must not have a separate joining step, and ASI:One rocks must appear next to website rocks. Outside-user feedback: none yet.
-- **Verification:** Website tests (83) and type check pass; agent tests (37) pass. The website screens were checked in a browser against stubbed API replies only. On 19 Dec the builder ran the updated `schema.sql` and then `backfill-board.sql` in Supabase, the website was deployed to production (home page returns HTTP 200, about 0.6 s), and the agent was re-uploaded (running, clean restart in its logs). Not run yet: a real rating that lands on the board, the interactive card inside ASI:One (the card format follows the ASI:One docs but has not been seen rendered), the incognito 30-second test, the leaderboard on a phone.
-- **Journey note (optional, for Wrapped):** Taking only the look from a separate design and keeping the product's own behavior let the design and the build move on their own.
+- **What shipped:** Planning kit and `PLAN.md`. Agent README rewritten for end users, and the agent folder renamed to `fetch-agent/`. Only great rocks earn a medal, so medal levels are hidden in the website spec. Medal graphics and the script that draws them. Banner and profile images. Team split added to `PLAN.md`.
+- **Signal:** None recorded.
+- **Verification:** Not recorded in git.
 
-## v4 (2026-12-19) - live, real-photo checks pending
+## 18 Dec (day) - Rating API and v2 speed work
 
-- **Working public URL:** https://rockary.vercel.app (website deployed to production and agent re-uploaded on 19 Dec, agent revision 22)
-- **What shipped:** Rocks are now judged by the written scoring rules (`ROCK-SCORING-RULES.md`). The judge scores four things: color, shape, texture and pattern. Size is no longer scored. The overall score is a weighted average (color 30%, shape 25%, texture 25%, pattern 20%), and a broken rock is capped at 6 (small chip or crack) or 4 (split, big piece missing or crumbling). The website and the agent show the new four scores, and the rules file is the one place to edit how rocks are judged. A new `texture` column was added to the ratings table (one-time migration, run 19 Dec); older ratings have no texture score and show their overall in its place.
-- **User or peer signal:** The builder's own rules, written from good and bad rock examples. Outside-user feedback: none yet.
-- **Verification:** Website tests (97) and type check pass; agent tests (48) pass. They include the worked example from the rules file and one case per row of its calibration table, using hand-picked category scores. Live: the home page and leaderboard return HTTP 200, and a plain grey test image was rejected as not a rock, which shows the judge ran with the rules file in production. Not run yet: real rock photos judged by the live AI (good and bad rocks compared with the calibration table), the incognito 30-second test, and a check that the leaderboard still shows older ratings correctly.
-- **Journey note (optional, for Wrapped):** Keeping the scoring rules in one plain file, with the weights and the damage cap applied in code, means the rules can change without touching the judge's code.
+- **What shipped:** `POST /api/rate` (Next.js, Supabase) with the agent calling it. Switch to Claude Code on Vercel and Supabase. Agent config and rules for `avctl`, agent `pyproject.toml`. Photos shrunk to 800 KB, agent uploads capped, photo size logged. Direct photo upload and speed fixes, agent step timings, the card and the rating saved together, and a configurable AI image size. Photos rated by link from allowed hosts, with a log of why a link was refused. A daily cleanup of unclaimed ratings and old cards. The coin size tip was removed from the agent and website copy. Stone-collector chat for casual text, using `asi1-mini`. `408a98d` is titled "Log v2 as live with measured timings".
+- **Signal:** None recorded. The earlier log named the builder's own 4.5 MB photo test as the reason; that is not in git, so treat it as unconfirmed.
+- **Verification:** Not recorded in git. The earlier log quoted timings (about 6.3 s for a 4.4 MB photo); those are not in git either.
 
+## 18 Dec (night) - cave-wall look and leaderboard ("v3")
+
+- **What shipped:** Cave-wall look for the website. Leaderboard with claim and leaderboard API, a join panel and a page. Top 10 on the home page with a "See the top 100" button. Top-100 rocks go on the board automatically, and the name and comment are set through a panel or an ASI:One interactive card. ASI:One interactive-cards documentation. Docs for `avctl` and the Vercel CLI added to `CLAUDE.md`. `fc57f37` (19 Dec, 00:59) is titled "Mark leaderboard v3 live".
+- **Signal:** None recorded.
+- **Verification:** Not recorded in git.
+
+## 19 Dec - rules-based scoring ("v4"), polish, medal placement, demo page
+
+- **What shipped:**
+  - Scoring: `ROCK-SCORING-RULES.md` added and refined with good and bad rock examples. The judge uses it, with texture replacing size, a weighted score and a damage cap. `d31bb3e` is titled "Update docs for rules-based scoring: v4 ship log".
+  - Agent: shows the medal after saving, remembers the last rock, sends a top-100 name card, links to the leaderboard when a rock makes the board, sends the result and name card in one message, and leads with "send 3 letters". Unnamed rocks show as ROK.
+  - Website: a 3-letter name input replaced the letter spinners. Leaderboard rows fixed for small phones. The home top 10 refreshes after an upload makes the board. Scroll performance work (lower flicker rate, fewer blend modes, cached layers). A "Download image" button on the result screen. Logo and hand images on the home page. The medal jingle, sub-scores and scoring panel were dropped from the spec.
+  - Cards: medal placement tuned to the rock's front. The ribbon is cut at the rock's real outline with MobileSAM, with an ellipse as fallback. A `card-test` script draws a card from a local photo.
+  - A demo page with an animated walkthrough player (`08dfb60`, tagged `v1` in git).
+- **Signal:** None recorded.
+- **Verification:** Not recorded in git.
+
+## 20 Dec - chat fixes, speed, rock removal, README
+
+- **What shipped:**
+  - Chat: fixed name capture, photo retry and error text. Added rock removal and a phone filter. The agent asks before deleting a rock in chat, and the site hides the card after removal. The single-message chat reply was restored. Fingerprint matching for re-saved photos, a per-minute limit, and the default name set to ROK.
+  - Speed: the rock is cut out while the AI judges, and chat replies at once.
+  - Website: design errors fixed (popup, scrolling, focus, buttons, icons, spec gaps). Scroll-to-top on the leaderboard. The "rate another" button and the home ASI:One link were removed. New OG image.
+  - Demo page: "Upload your own rock" buttons (`e96051f`).
+  - Docs: root README rewritten and then expanded with scoring, architecture, API and setup. Credits removed. Docs corrected to say cards are composited with `sharp`. `fetch_users_ping.py` added to the agent deploy command. Turbopack tracing warning silenced.
+- **Signal:** The tester note about the demo-page button (see above). `e96051f` is the matching change.
+- **Verification:** Not recorded in git.
+
+## 21 Dec - judge's reason, bad-rock flow, layout, demo page
+
+- **What shipped:** The judge's reason is saved with each rating and shown in the agent reply. The upload box is replaced by a pending rock card, and a bad rock shows text with a "Try again" button (a fix makes Try again reopen the upload). The upload box is hidden while judging. Two-column layout on desktop, with the home boxes queueing in two columns and the leaderboard spanning the last row. The leaderboard button now reads "Go back to main page". The "Removed" box is gone after deleting a rock. Example ASI:One chat link updated. Demo page: intro and "Try it for real", three columns on wide screens, one column below 1100 px, the rock wearing the medal using the real card placement, and the ribbon running over the rock's top edge.
+- **Signal:** None recorded. The reviewer's embed and sample-photo suggestions have no matching commit.
+- **Verification:** Not recorded in git. Whether these commits are deployed to production was not checked in this pass.
